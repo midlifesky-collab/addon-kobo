@@ -1,0 +1,23 @@
+{
+  "name": "addon-kobo",
+  "version": "1.0.0",
+  "description": "子ども向け・スクラッチ風マイクラ統合版アドオン作成ソフト（試作）",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "blockly": "^13.5.0",
+    "jszip": "^3.10.2"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  },
+  "private": true,
+  "type": "module"
+}

@@ -1,0 +1,106 @@
+/* アドオン工房の見た目 */
+:root {
+  --bg: #f6f7fb;
+  --ink: #23243a;
+  --sub: #6b6f86;
+  --line: #e1e3ec;
+  --brand: #ff8a1f;
+  --brand-dark: #e06d00;
+  --blue: #4c97ff;
+  --radius: 12px;
+  font-family: "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Meiryo", system-ui, sans-serif;
+  color: var(--ink);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); }
+body { display: flex; flex-direction: column; }
+button { font: inherit; cursor: pointer; border: 0; border-radius: 10px; padding: 8px 14px; background: #fff; color: var(--ink); }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #ffc785; outline-offset: 1px; }
+
+.top { display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: #fff; border-bottom: 1px solid var(--line); }
+.logo { font-weight: 800; font-size: 18px; white-space: nowrap; }
+.beta { font-size: 11px; background: #ffe3c7; color: var(--brand-dark); padding: 2px 6px; border-radius: 6px; vertical-align: middle; }
+.title { font: inherit; font-weight: 700; border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; width: 220px; }
+.spacer { flex: 1; }
+.ghost { background: transparent; color: var(--ink); }
+.ghost:hover { background: #f0f1f6; }
+.primary { background: var(--brand); color: #fff; font-weight: 800; box-shadow: 0 2px 0 var(--brand-dark); }
+.primary:hover { background: #ff9a3c; }
+.primary:active { transform: translateY(1px); box-shadow: none; }
+.danger { background: #ffe5e8; color: #c62839; }
+.small { padding: 5px 10px; font-size: 13px; }
+
+.tabs { display: flex; gap: 4px; padding: 6px 14px 0; background: #fff; border-bottom: 1px solid var(--line); }
+.tab { border-radius: 10px 10px 0 0; padding: 9px 16px; color: var(--sub); font-weight: 700; }
+.tab.on { color: var(--ink); background: var(--bg); box-shadow: inset 0 -3px 0 var(--brand); }
+
+main { flex: 1; position: relative; min-height: 0; }
+.pane { display: none; position: absolute; inset: 0; }
+.pane.on { display: flex; }
+
+/* プログラム */
+#blockly { flex: 1; min-width: 0; }
+.code-panel { display: none; width: 40%; max-width: 560px; flex-direction: column; background: #1f2133; color: #e8e9f3; }
+.code-panel.open { display: flex; }
+.code-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; font-size: 13px; color: #b9bcd4; }
+.code-head .ghost { color: #e8e9f3; }
+.code-head .ghost:hover { background: #2d3047; }
+#code { flex: 1; margin: 0; padding: 10px 14px; overflow: auto; font: 13px/1.55 "JetBrains Mono", Consolas, monospace; white-space: pre; }
+.code-toggle { position: absolute; right: 16px; bottom: 16px; background: #1f2133; color: #fff; font-size: 13px; z-index: 5; opacity: 0.9; }
+.code-panel.open ~ .code-toggle { display: none; }
+
+/* アイテム・ブロック・モブ */
+.parts-list { width: 290px; border-right: 1px solid var(--line); background: #fff; display: flex; flex-direction: column; }
+.add-row { display: flex; gap: 6px; padding: 10px; border-bottom: 1px solid var(--line); }
+.add-row button { flex: 1; padding: 8px 4px; background: #fff4e8; color: var(--brand-dark); font-weight: 700; font-size: 13px; white-space: nowrap; }
+.add-row button:hover { background: #ffe6cc; }
+#parts { list-style: none; margin: 0; padding: 8px; overflow: auto; flex: 1; }
+.part { display: flex; gap: 10px; align-items: center; padding: 8px; border-radius: 10px; cursor: pointer; }
+.part:hover { background: #f4f5f9; }
+.part.on { background: #fff1e2; box-shadow: inset 3px 0 0 var(--brand); }
+.part img { width: 40px; height: 40px; image-rendering: pixelated; border-radius: 6px; background: repeating-conic-gradient(#eceef4 0 25%, #fafbfd 0 50%) 0 0 / 10px 10px; }
+.part b { display: block; font-size: 14px; }
+.part small { color: var(--sub); }
+
+.part-editor { flex: 1; overflow: auto; padding: 18px 24px; }
+.ed-head { display: flex; align-items: center; justify-content: space-between; max-width: 900px; }
+.ed-head h2 { margin: 0 0 12px; font-size: 20px; }
+.ed-grid { display: flex; gap: 28px; flex-wrap: wrap; max-width: 900px; }
+.hint { color: var(--sub); font-size: 13px; }
+.props { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 10px; }
+.field { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+.field span { font-weight: 700; font-size: 14px; }
+.field input[type="text"], .field input[type="number"], .field select { font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; width: 170px; }
+.field input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--brand); }
+.field input[type="range"] { width: 170px; accent-color: var(--brand); }
+.id-note { margin: -4px 4px 0; font-size: 12px; color: var(--sub); }
+.empty { color: var(--sub); font-size: 18px; margin-top: 60px; text-align: center; }
+
+/* ドット絵エディタ */
+.px-wrap { display: flex; gap: 14px; }
+.px-canvas { border-radius: 8px; border: 1px solid var(--line); touch-action: none; cursor: crosshair; image-rendering: pixelated; }
+.px-side { display: flex; flex-direction: column; gap: 10px; width: 150px; }
+.px-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.px-tools button { font-size: 12px; padding: 7px 4px; border: 1px solid var(--line); }
+.px-tools button.on { background: var(--blue); color: #fff; border-color: var(--blue); }
+.px-palette { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.px-swatch { aspect-ratio: 1; padding: 0; border: 2px solid rgba(0,0,0,0.12); border-radius: 8px; }
+.px-swatch.on { outline: 3px solid var(--ink); outline-offset: 1px; }
+.px-custom { font-size: 13px; display: flex; align-items: center; justify-content: space-between; }
+.px-clear { font-size: 12px; border: 1px solid var(--line); }
+
+/* できたよダイアログ */
+dialog { border: 0; border-radius: 16px; padding: 24px 28px; max-width: 520px; box-shadow: 0 20px 60px rgba(0,0,0,0.25); }
+dialog::backdrop { background: rgba(20, 22, 40, 0.45); }
+dialog h2 { margin-top: 0; }
+dialog li { margin-bottom: 8px; line-height: 1.6; }
+.file-name { font-family: monospace; background: #f4f5f9; padding: 6px 10px; border-radius: 8px; }
+.note { color: var(--sub); font-size: 13px; }
+dialog form { text-align: right; }
+
+@media (max-width: 760px) {
+  .title { width: 120px; }
+  .top button.ghost { padding: 8px 6px; font-size: 13px; }
+  .parts-list { width: 180px; }
+  .px-wrap { flex-direction: column; }
+}
