@@ -57,6 +57,51 @@ const join = (...parts: B[]): B => ({
   inputs: Object.fromEntries(parts.map((p, i) => [`ADD${i}`, { block: p }])),
 });
 const text = (s: string): B => blk("text", { TEXT: s });
+const setVarTo = (id: string, value: B): B => blk("variables_set", { VAR: { id } }, { VALUE: { block: value } });
+const math = (op: "ADD" | "MINUS" | "MULTIPLY" | "DIVIDE", a: B, b: B): B =>
+  blk("math_arithmetic", { OP: op }, { A: { block: a }, B: { block: b } });
+const and = (a: B, b: B): B => blk("logic_operation", { OP: "AND" }, { A: { block: a }, B: { block: b } });
+const pvar = (name: string): B => blk("val_var", { NAME: name });
+const isTeam = (team: string): B => blk("val_is_team", { TEAM: team });
+const teamCount = (team: string): B => blk("val_team_count", { TEAM: team });
+const running = (): B => blk("val_running");
+const say = (s: string): B => blk("act_say", undefined, { TEXT: txt(s) });
+const title = (s: string): B => blk("act_title", undefined, { TEXT: txt(s) });
+const msg = (s: string): B => blk("act_message", undefined, { TEXT: txt(s) });
+const msgB = (b: B): B => blk("act_message", undefined, { TEXT: { block: b } });
+const titleB = (b: B): B => blk("act_title", undefined, { TEXT: { block: b } });
+const each = (team: string, body: B[]): B => withBody(blk("act_each", { TEAM: team }), body);
+const fill = (id: string, x1: number, x2: number, y1: number, y2: number, z1: number, z2: number): B =>
+  blk("act_fill", { ID: id, X1: x1, X2: x2, Y1: y1, Y2: y2, Z1: z1, Z2: z2 });
+const setPlace = (name: string, x: number, y: number, z: number): B => blk("act_set_place", { PLACE: name, X: x, Y: y, Z: z });
+const effect = (id: string, sec: number, amp = 1): B => blk("act_effect", { ID: id, AMP: amp }, { SEC: numb(sec) });
+const give = (id: string, n = 1): B => blk("act_give", { ID: id }, { N: numb(n) });
+
+/** マイブロック（名前をつけたブロックのまとまり） */
+const procDef = (name: string, x: number, y: number, body: B[], comment?: string): B => {
+  const b: B = { type: "procedures_defnoreturn", x, y, fields: { NAME: name }, inputs: { STACK: { block: chain(body) } } };
+  if (comment) b.icons = { comment: { text: comment, pinned: false, height: 80, width: 260 } };
+  return b;
+};
+const procCall = (name: string): B => ({ type: "procedures_callnoreturn", extraState: { name } });
+
+/** どのゲームでも使う「スタートの旗」 */
+const flagItem = (): KoboElement => ({
+  kind: "item", id: "start_flag", name: "スタートの旗", pixels: START_FLAG,
+  item: { stack: 1, glint: true, food: false, handEquipped: false },
+});
+const FLAG = "kobo:start_flag";
+/** 参加したら旗をもらう・ゲームが終わったら旗を返す（共通） */
+const joinWithFlag = (howto: string): B =>
+  ev("ev_join", 0, 0, undefined, [say(howto), give(FLAG)]);
+const resetAfterGame = (extra: B[] = []): B =>
+  ev("ev_game_end", 0, 0, undefined, [
+    ...extra,
+    blk("act_command", { CMD: "effect @a clear" }),
+    each("all", [blk("act_gamemode", { ID: "survival" }), give(FLAG)]),
+    msg("もう一度遊ぶときは、スタートの旗を使ってね"),
+  ]);
+const prepare = (): B[] => [blk("act_clear_inv"), blk("act_heal"), effect("resistance", 999, 5), blk("act_gamemode", { ID: "adventure" })];
 
 const workspace = (blocks: B[], variables: { name: string; id: string }[] = []) => ({
   blocks: { languageVersion: 0, blocks },
@@ -291,6 +336,302 @@ function chanbara(): KoboProject {
   ], ws);
 }
 
+
+const BALL = drawFromRows(
+  [
+    "aaaaaaaaaaaaaaaa",
+    "awwwwwwwwwwwwwwa",
+    "awwwwwkkkwwwwwwa",
+    "awwwwkkkkkwwwwwa",
+    "awwwwkkkkkwwwwwa",
+    "awkwwwkkkwwwwkwa",
+    "akkwwwwwwwwwwkka",
+    "akkwwwwwwwwwwkka",
+    "awwwwwwwwwwwwwwa",
+    "awwwwkkwwwkkwwwa",
+    "awwwkkkkwkkkkwwa",
+    "awwwkkkkwkkkkwwa",
+    "awwwwkkwwwkkwwwa",
+    "awwwwwwwwwwwwwwa",
+    "awwwwwwwwwwwwwwa",
+    "aaaaaaaaaaaaaaaa",
+  ],
+  { a: "#9e9e9e", w: "#ffffff", k: "#23243a" },
+);
+
+const SPEED_PANEL = drawFromRows(
+  [
+    "aaaaaaaaaaaaaaaa",
+    "abbbbbbbbbbbbbba",
+    "abbbbbbcbbbbbbba",
+    "abbbbbcccbbbbbba",
+    "abbbbcccccbbbbba",
+    "abbbcccccccbbbba",
+    "abbbbbbcbbbbbbba",
+    "abbbbbcccbbbbbba",
+    "abbbbcccccbbbbba",
+    "abbbcccccccbbbba",
+    "abbbbbbcbbbbbbba",
+    "abbbbbbcbbbbbbba",
+    "abbbbbbcbbbbbbba",
+    "abbbbbbbbbbbbbba",
+    "abbbbbbbbbbbbbba",
+    "aaaaaaaaaaaaaaaa",
+  ],
+  { a: "#0d47a1", b: "#3fa9f5", c: "#ffd23f" },
+);
+
+// ---- 4. ブロックかくれんぼ ----
+function hideAndSeek(): KoboProject {
+  const R = "v_r";
+  const ws = workspace([
+    joinWithFlag("スタートの旗を使うと、ブロックかくれんぼが始まるよ（3人以上がおすすめ）"),
+    ev("ev_item_use", 0, 0, { ID: FLAG }, [
+      ifBlock([[not(running()), [setPlace("かくれんぼ", 0, 0, 0), blk("act_game_start")]]]),
+    ], "旗を使った場所に、みんなが集まってスタートします。まわりの地形をそのまま使います"),
+    ev("ev_game_start", 0, 0, undefined, [
+      blk("act_pick_oni", { N: 1 }),
+      each("all", [blk("act_warp", { PLACE: "かくれんぼ" }), ...prepare()]),
+      each("oni", [
+        title("あなたは鬼！"),
+        say("20秒後に動けるようになるよ。ブロックに化けた人をたたいて見つけよう"),
+        effect("blindness", 20), effect("slowness", 20, 5),
+      ]),
+      each("runner", [
+        title("ブロックに化けてかくれよう！"),
+        say("止まって2秒たつと、ブロックがマスにぴったり合うよ"),
+        setVarTo(R, randomInt(1, 4)),
+        ifBlock([
+          [compare("EQ", getVar(R), num(1)), [blk("act_disguise", { ID: "kobo_d:disguise_stone" })]],
+          [compare("EQ", getVar(R), num(2)), [blk("act_disguise", { ID: "kobo_d:disguise_planks" })]],
+          [compare("EQ", getVar(R), num(3)), [blk("act_disguise", { ID: "kobo_d:disguise_hay" })]],
+        ], [blk("act_disguise", { ID: "kobo_d:disguise_bookshelf" })]),
+      ]),
+      blk("act_point_reset"),
+      blk("act_time_limit", undefined, { SEC: numb(180) }),
+    ], "鬼を1人決めて、ほかの人はランダムなブロックに化けます"),
+    procDef("見つかった", 0, 0, [
+      ifBlock([[and(running(), and(isTeam("runner"), blk("val_other_is_team", { TEAM: "oni" }))), [
+        blk("act_point", { WHO: "other" }, { N: numb(1) }),
+        blk("act_undisguise"),
+        blk("act_set_team", { TEAM: "oni" }),
+        title("見つかった！"),
+        say("こんどは鬼になって、ほかの人を探そう"),
+        msgB(join(blk("val_name"), text(" が見つかった！ のこり "), teamCount("runner"), text(" 人"))),
+        ifBlock([[compare("EQ", teamCount("runner"), num(0)), [msg("ぜんいん見つかった！ 鬼の勝ち！"), blk("act_ranking"), blk("act_game_end")]]]),
+      ]]]),
+    ], "マイブロック：見つかったときのしくみを1つにまとめて、2か所から使っています"),
+    ev("ev_found", 0, 0, undefined, [procCall("見つかった")], "化けたブロックをたたかれたとき"),
+    ev("ev_player_hit", 0, 0, undefined, [procCall("見つかった")], "動いているときに、体をたたかれたとき"),
+    ev("ev_time_up", 0, 0, undefined, [
+      msg("時間切れ！ にげきった人の勝ち！"),
+      each("runner", [blk("act_point", { WHO: "self" }, { N: numb(3) })]),
+      blk("act_ranking"),
+      blk("act_game_end"),
+    ]),
+    resetAfterGame([each("all", [blk("act_undisguise")])]),
+  ], [{ name: "ランダム", id: R }]);
+  return newProject("ブロックかくれんぼ", [flagItem()], ws);
+}
+
+// ---- 5. ふっとばしバトル ----
+function smashBattle(): KoboProject {
+  const ws = workspace([
+    joinWithFlag("スタートの旗を使うと、ふっとばしバトルが始まるよ（2人以上で遊ぼう）"),
+    ev("ev_item_use", 0, 0, { ID: FLAG }, [
+      ifBlock([[not(running()), [
+        setPlace("バトル", 0, 30, 0),
+        blk("act_floor_at", { PLACE: "バトル", ID: "minecraft:stone", SIZE: 15 }),
+        blk("act_game_start"),
+      ]]]),
+    ], "空の上（30ブロック上）に、バトルのステージをつくります"),
+    ev("ev_game_start", 0, 0, undefined, [
+      each("all", [
+        blk("act_set_team", { TEAM: "runner" }),
+        blk("act_var_set", { WHO: "self", NAME: "ダメージ" }, { N: numb(0) }),
+        blk("act_var_set", { WHO: "self", NAME: "ストック" }, { N: numb(3) }),
+        blk("act_warp", { PLACE: "バトル" }),
+        ...prepare(),
+      ]),
+      msg("たたかれるほどダメージ%がふえて、遠くまでふっとぶ！ ステージから3回落ちたらアウト"),
+      blk("act_time_limit", undefined, { SEC: numb(180) }),
+    ], "ストックは3。ダメージ%は0からスタート"),
+    ev("ev_player_hit", 0, 0, undefined, [
+      ifBlock([[and(running(), isTeam("runner")), [
+        blk("act_var_add", { WHO: "self", NAME: "ダメージ" }, { N: { block: randomInt(6, 12) } }),
+        blk("act_knockback", undefined, { N: { block: math("ADD", num(0.5), math("DIVIDE", pvar("ダメージ"), num(25))) } }),
+        blk("act_actionbar", undefined, { TEXT: { block: join(text("ダメージ "), pvar("ダメージ"), text("%")) } }),
+        blk("act_sound", { ID: "random.orb" }),
+      ]]]),
+    ], "ふっとぶ強さ ＝ 0.5 ＋ ダメージ÷25。数字を変えると、ふっとび方が変わるよ"),
+    ev("ev_below", 0, 0, { PLACE: "バトル", N: 6 }, [
+      ifBlock([[and(running(), isTeam("runner")), [
+        blk("act_var_add", { WHO: "self", NAME: "ストック" }, { N: numb(-1) }),
+        blk("act_var_set", { WHO: "self", NAME: "ダメージ" }, { N: numb(0) }),
+        ifBlock([[compare("LT", pvar("ストック"), num(1)), [
+          blk("act_set_team", { TEAM: "out" }),
+          blk("act_gamemode", { ID: "spectator" }),
+          msgB(join(blk("val_name"), text(" はアウト！"))),
+          ifBlock([[compare("LT", teamCount("runner"), num(2)), [blk("act_game_end")]]]),
+        ]]], [
+          blk("act_warp", { PLACE: "バトル" }),
+          msgB(join(blk("val_name"), text(" が落ちた！ のこりストック "), pvar("ストック"))),
+        ]),
+      ]]]),
+    ], "落ちたらストックが1へる。0になったらアウトで、見るだけモードになります"),
+    ev("ev_time_up", 0, 0, undefined, [msg("時間切れ！"), blk("act_game_end")]),
+    resetAfterGame([
+      each("runner", [msgB(join(text("優勝は "), blk("val_name"), text("！ のこりストック "), pvar("ストック")))]),
+      each("all", [titleB(text("ゲームセット！")), blk("act_warp", { PLACE: "バトル" })]),
+    ]),
+  ]);
+  return newProject("ふっとばしバトル", [flagItem()], ws);
+}
+
+// ---- 6. ダッシュレース ----
+function dashRace(): KoboProject {
+  const panel = "kobo:speed_panel";
+  const GOALS = "v_goals";
+  const lap = (from: number, to: number, place: string): B =>
+    ev("ev_enter", 0, 0, { PLACE: place }, [
+      ifBlock([[and(running(), compare("EQ", pvar("チェックポイント"), num(from))), [
+        blk("act_var_set", { WHO: "self", NAME: "チェックポイント" }, { N: numb(to) }),
+        blk("act_sound", { ID: "random.orb" }),
+      ]]]),
+    ]);
+  const ws = workspace([
+    joinWithFlag("スタートの旗を使うと、ダッシュレースのコースができてスタートするよ"),
+    ev("ev_item_use", 0, 0, { ID: FLAG }, [
+      ifBlock([[not(running()), [
+        fill("minecraft:air", -16, 16, 0, 5, -2, 18),
+        fill("minecraft:gray_concrete", -16, 16, -1, -1, -2, 18),
+        fill("minecraft:oak_leaves", -10, 10, 0, 1, 4, 12),
+        fill("minecraft:glass", -16, 16, 0, 1, -2, -2),
+        fill("minecraft:glass", -16, 16, 0, 1, 18, 18),
+        fill("minecraft:glass", -16, -16, 0, 1, -2, 18),
+        fill("minecraft:glass", 16, 16, 0, 1, -2, 18),
+        blk("act_place", { ID: panel, X: 6, Y: -1, Z: 1 }),
+        blk("act_place", { ID: panel, X: 13, Y: -1, Z: 12 }),
+        blk("act_place", { ID: panel, X: -6, Y: -1, Z: 15 }),
+        blk("act_place", { ID: panel, X: -13, Y: -1, Z: 4 }),
+        setPlace("スタート", 0, 0, 1),
+        setPlace("チェック1", 13, 0, 8),
+        setPlace("チェック2", 0, 0, 15),
+        setPlace("チェック3", -13, 0, 8),
+        blk("act_game_start"),
+      ]]]),
+    ], "旗を使った場所に、ドーナツ形のコースを自動でつくります（右回り）"),
+    ev("ev_game_start", 0, 0, undefined, [
+      setVarTo(GOALS, num(0)),
+      blk("act_point_reset"),
+      each("all", [
+        blk("act_set_team", { TEAM: "runner" }),
+        blk("act_var_set", { WHO: "self", NAME: "チェックポイント" }, { N: numb(0) }),
+        blk("act_var_set", { WHO: "self", NAME: "ラップ" }, { N: numb(0) }),
+        blk("act_warp", { PLACE: "スタート" }),
+        ...prepare(),
+      ]),
+      msg("コースを3周しよう！ 青い加速パネルをふむと、はやくなるよ"),
+      blk("act_time_limit", undefined, { SEC: numb(240) }),
+    ]),
+    lap(0, 1, "チェック1"),
+    lap(1, 2, "チェック2"),
+    lap(2, 3, "チェック3"),
+    ev("ev_enter", 0, 0, { PLACE: "スタート" }, [
+      ifBlock([[and(running(), and(isTeam("runner"), compare("EQ", pvar("チェックポイント"), num(3)))), [
+        blk("act_var_set", { WHO: "self", NAME: "チェックポイント" }, { N: numb(0) }),
+        blk("act_var_add", { WHO: "self", NAME: "ラップ" }, { N: numb(1) }),
+        ifBlock([[compare("EQ", pvar("ラップ"), num(3)), [
+          changeVar(GOALS, 1),
+          blk("act_point", { WHO: "self" }, { N: { block: math("MINUS", num(11), getVar(GOALS)) } }),
+          blk("act_set_team", { TEAM: "out" }),
+          titleB(join(getVar(GOALS), text("位でゴール！"))),
+          msgB(join(blk("val_name"), text(" が "), getVar(GOALS), text("位でゴール！"))),
+          ifBlock([[compare("EQ", getVar(GOALS), blk("val_count")), [blk("act_ranking"), blk("act_game_end")]]]),
+        ]]], [
+          titleB(join(text("ラップ "), pvar("ラップ"), text(" / 3"))),
+          blk("act_sound", { ID: "random.levelup" }),
+        ]),
+      ]]]),
+    ], "チェック1→2→3の順に通ってからスタートにもどると、1周になります（近道できない）"),
+    ev("ev_step_on", 0, 0, { ID: panel }, [
+      ifBlock([[running(), [effect("speed", 3, 4), blk("act_sound", { ID: "note.bell" })]]]),
+    ], "加速パネルをふむと、3秒間はやくなる"),
+    ev("ev_time_up", 0, 0, undefined, [msg("時間切れ！"), blk("act_ranking"), blk("act_game_end")]),
+    resetAfterGame(),
+  ], [{ name: "ゴールした人数", id: GOALS }]);
+  return newProject("ダッシュレース", [
+    flagItem(),
+    { kind: "block", id: "speed_panel", name: "加速パネル", pixels: SPEED_PANEL, block: { seconds: 1, light: 12 } },
+  ], ws);
+}
+
+// ---- 7. サッカー ----
+function soccer(): KoboProject {
+  const ball = "kobo:soccer_ball";
+  const RED = "v_red", BLUE = "v_blue";
+  const score = () => join(text("赤 "), getVar(RED), text(" - "), getVar(BLUE), text(" 青"));
+  const goal = (place: string, scorer: string, teamName: string): B =>
+    ev("ev_mob_enter", 0, 0, { ID: ball, PLACE: place }, [
+      ifBlock([[running(), [
+        changeVar(scorer, 1),
+        msgB(join(text(`${teamName}チームのゴール！  `), score())),
+        each("all", [titleB(text("ゴール！")), blk("act_sound", { ID: "random.levelup" })]),
+        blk("act_remove_mobs", { ID: ball }),
+        withBody(blk("act_wait", undefined, { SEC: numb(2) }), [blk("act_spawn_at", { PLACE: "センター", ID: ball })]),
+      ]]]),
+    ]);
+  const ws = workspace([
+    joinWithFlag("スタートの旗を使うと、サッカー場ができて試合が始まるよ（2人以上で遊ぼう）"),
+    ev("ev_item_use", 0, 0, { ID: FLAG }, [
+      ifBlock([[not(running()), [
+        fill("minecraft:air", -22, 22, 0, 5, -12, 12),
+        fill("minecraft:grass_block", -22, 22, -1, -1, -12, 12),
+        fill("minecraft:glass", -17, 17, 0, 1, -11, 11),
+        fill("minecraft:air", -16, 16, 0, 1, -10, 10),
+        fill("minecraft:air", -17, -17, 0, 1, -2, 2),
+        fill("minecraft:air", 17, 17, 0, 1, -2, 2),
+        fill("minecraft:red_wool", -21, -18, 0, 2, -3, 3),
+        fill("minecraft:air", -20, -18, 0, 1, -2, 2),
+        fill("minecraft:blue_wool", 18, 21, 0, 2, -3, 3),
+        fill("minecraft:air", 18, 20, 0, 1, -2, 2),
+        setPlace("センター", 0, 0, 0),
+        setPlace("赤ゴール", -19, 0, 0),
+        setPlace("青ゴール", 19, 0, 0),
+        setPlace("赤じんち", -8, 0, 0),
+        setPlace("青じんち", 8, 0, 0),
+        blk("act_game_start"),
+      ]]]),
+    ], "旗を使った場所をまん中にして、サッカー場を自動でつくります"),
+    ev("ev_game_start", 0, 0, undefined, [
+      setVarTo(RED, num(0)),
+      setVarTo(BLUE, num(0)),
+      blk("act_split"),
+      each("red", [blk("act_warp", { PLACE: "赤じんち" }), title("赤チーム"), say("青いゴールにボールを入れよう！")]),
+      each("blue", [blk("act_warp", { PLACE: "青じんち" }), title("青チーム"), say("赤いゴールにボールを入れよう！")]),
+      each("all", prepare()),
+      blk("act_remove_mobs", { ID: ball }),
+      blk("act_spawn_at", { PLACE: "センター", ID: ball }),
+      blk("act_time_limit", undefined, { SEC: numb(180) }),
+    ], "赤チームと青チームに分かれて、ボールをまん中に出します"),
+    ev("ev_mob_hit", 0, 0, { ID: ball }, [blk("act_kick", undefined, { N: numb(1.2) })], "ボールをたたくと、見ている向きにけとばせる。上を向くとうき球になるよ"),
+    goal("赤ゴール", BLUE, "青"),
+    goal("青ゴール", RED, "赤"),
+    ev("ev_time_up", 0, 0, undefined, [
+      ifBlock([
+        [compare("GT", getVar(RED), getVar(BLUE)), [msgB(join(text("赤チームの勝ち！  "), score()))]],
+        [compare("GT", getVar(BLUE), getVar(RED)), [msgB(join(text("青チームの勝ち！  "), score()))]],
+      ], [msgB(join(text("引き分け！  "), score()))]),
+      blk("act_game_end"),
+    ]),
+    resetAfterGame([blk("act_remove_mobs", { ID: ball })]),
+  ], [{ name: "赤の点", id: RED }, { name: "青の点", id: BLUE }]);
+  return newProject("サッカー", [
+    flagItem(),
+    { kind: "mob", id: "soccer_ball", name: "サッカーボール", pixels: BALL, mob: { hp: 9999, speed: 0.25, hostile: false, attack: 1, scale: 0.8, shape: "cube", still: true } },
+  ], ws);
+}
+
 export interface Template {
   id: string;
   name: string;
@@ -304,4 +645,8 @@ export const TEMPLATES: Template[] = [
   { id: "hajimete", name: "はじめてのアドオン", emoji: "💎", level: "★", desc: "かみなりルビーとひのたまスライム。アイテム・ブロック・モブの作り方がわかる", build: hajimete },
   { id: "oneblock", name: "ワンブロック", emoji: "🟩", level: "★", desc: "空の上の1ブロックだけでサバイバル。こわすたびに新しいブロックが出てくる", build: oneBlock },
   { id: "chanbara", name: "チャンバラ", emoji: "⚔️", level: "★★", desc: "スポンジ刀でたたき合うバトル。ポイント・制限時間・ランキングのしくみ入り", build: chanbara },
+  { id: "hide", name: "ブロックかくれんぼ", emoji: "📦", level: "★★", desc: "ブロックに化けてかくれる。鬼に見つかったら鬼になる。マイブロックの使い方もわかる", build: hideAndSeek },
+  { id: "smash", name: "ふっとばしバトル", emoji: "💥", level: "★★", desc: "たたかれるほどダメージ%がふえて遠くへふっとぶ。空中ステージから落ちるとストックがへる", build: smashBattle },
+  { id: "race", name: "ダッシュレース", emoji: "🏁", level: "★★★", desc: "コースを自動でつくって3周レース。チェックポイント・ラップ・加速パネル入り", build: dashRace },
+  { id: "soccer", name: "サッカー", emoji: "⚽", level: "★★★", desc: "赤と青のチーム戦。ボールをけってゴールに入れよう。サッカー場も自動でつくる", build: soccer },
 ];

@@ -3,7 +3,7 @@ import * as Blockly from "blockly";
 import { javascriptGenerator, Order } from "blockly/javascript";
 import {
   VANILLA_ITEMS, VANILLA_BLOCKS, VANILLA_MOBS, EFFECTS, SOUNDS, PARTICLES, WEATHERS, TIMES,
-  TEAMS, GAMEMODES, type Option,
+  TEAMS, GAMEMODES, DISGUISES, type Option,
 } from "./catalog";
 
 // 自分で作ったアイテム・ブロック・モブを、メニューに出すための関数（main.tsが中身を入れる）
@@ -132,6 +132,26 @@ valueBlock("val_is_team", "じぶんは %1？", "Boolean", COLORS.game, [dd("TEA
 valueBlock("val_team_count", "%1 の人数", "Number", COLORS.game, [dd("TEAM", TEAMS)]);
 valueBlock("val_has_place", "場所 %1 がある？", "Boolean", COLORS.game, [fplace("スタート")]);
 
+// ---- 第3弾：かくれんぼ・バトル・レース・スポーツ用 ----
+const WHO = dd("WHO", [["じぶん", "self"], ["あいて", "other"]]);
+const fname = (text: string) => ({ type: "field_input", name: "NAME", text });
+const xyz6 = ["X1", "X2", "Y1", "Y2", "Z1", "Z2"];
+actionBlock("act_var_add", "%1 の %2 を %3 ふやす", [WHO, fname("ストック"), num("N")], COLORS.game, "プレイヤーひとりひとりが持つ数です（ストック、ラップ、ダメージなど）。へらすときはマイナスの数");
+actionBlock("act_var_set", "%1 の %2 を %3 にする", [WHO, fname("ストック"), num("N")], COLORS.game);
+valueBlock("val_var", "じぶんの %1", "Number", COLORS.game, [fname("ストック")]);
+valueBlock("val_other_is_team", "あいては %1？", "Boolean", COLORS.game, [dd("TEAM", TEAMS.slice(1))]);
+actionBlock("act_floor_at", "場所 %1 に %2 の床をつくる  広さ %3", [fplace("ステージ"), dd("ID", blockMenu), fnum("SIZE", 15, 3, 61)], COLORS.game, "空の上でも、場所の高さに床をつくれます");
+actionBlock("act_disguise", "%1 に化ける", [dd("ID", DISGUISES.map(([n, id]) => [n, id]))], COLORS.game, "とうめいになって、ブロックの形でついていきます。止まって2秒たつと、マスにぴったり合います");
+actionBlock("act_undisguise", "化けるのをやめる", [], COLORS.game);
+valueBlock("val_disguised", "化けている？", "Boolean", COLORS.game);
+eventBlock("ev_found", "化けている人が見つかったとき", [], COLORS.game, "じぶん＝見つかった人、あいて＝見つけた人（化けたブロックをたたいたとき）");
+eventBlock("ev_step_on", "%1 の上に乗ったとき", [dd("ID", blockMenu)], COLORS.event, "加速パネルやジャンプ台に使えます");
+eventBlock("ev_mob_enter", "%1 が場所 %2 に着いたとき", [dd("ID", mobMenu), fplace("ゴール")], COLORS.game, "ボールがゴールに入ったとき、などに使えます");
+actionBlock("act_kick", "モブをけとばす  強さ %1", [num("N")], COLORS.world, "「モブをたたいたとき」の中で使うと、見ている向きにとんでいきます");
+actionBlock("act_remove_mobs", "%1 をぜんぶ消す", [dd("ID", mobMenu)], COLORS.world);
+actionBlock("act_spawn_at", "場所 %1 に %2 を1ぴき出す", [fplace("センター"), dd("ID", mobMenu)], COLORS.world);
+actionBlock("act_fill", "%1 で四角をうめる  よこ %2 〜 %3  うえ %4 〜 %5  おく %6 〜 %7", [dd("ID", blockMenu), ...xyz6.map((k) => fnum(k, 0))], COLORS.world, "いる場所からの位置で、四角い範囲をブロックでうめます。空気でうめると、けせます");
+
 // 日本語の変数名・マイブロック名を、そのままJavaScriptの名前として使う（JavaScriptは日本語の名前もOK）
 // （Blocklyの内部の関数を置きかえるので、型チェックを通すために any を使う）
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -258,6 +278,28 @@ function registerGenerators() {
   g.forBlock["val_is_team"] = (b) => [`kobo.isTeam(${team(b)})`, Order.FUNCTION_CALL];
   g.forBlock["val_team_count"] = (b) => [`kobo.teamCount(${team(b)})`, Order.FUNCTION_CALL];
   g.forBlock["val_has_place"] = (b) => [`kobo.hasPlace(${place(b)})`, Order.FUNCTION_CALL];
+
+  // 第3弾
+  const nm = (b: Blockly.Block) => q(String(b.getFieldValue("NAME")));
+  const who = (b: Blockly.Block) => q(b.getFieldValue("WHO"));
+  g.forBlock["act_var_add"] = (b) => `kobo.addVar(${who(b)}, ${nm(b)}, ${v(b, "N", "1")});\n`;
+  g.forBlock["act_var_set"] = (b) => `kobo.setVar(${who(b)}, ${nm(b)}, ${v(b, "N", "0")});\n`;
+  g.forBlock["val_var"] = (b) => [`kobo.getVar(${nm(b)})`, Order.FUNCTION_CALL];
+  g.forBlock["val_other_is_team"] = (b) => [`kobo.otherIsTeam(${team(b)})`, Order.FUNCTION_CALL];
+  g.forBlock["act_floor_at"] = (b) => `kobo.floorAt(${place(b)}, ${id(b)}, ${Number(b.getFieldValue("SIZE"))});\n`;
+  g.forBlock["act_disguise"] = (b) => `kobo.disguise(${id(b)});\n`;
+  g.forBlock["act_undisguise"] = () => `kobo.undisguise();\n`;
+  g.forBlock["val_disguised"] = () => ["kobo.isDisguised()", Order.FUNCTION_CALL];
+  g.forBlock["ev_found"] = (b) => `kobo.onFound(() => {\n${body(b)}});\n\n`;
+  g.forBlock["ev_step_on"] = (b) => `kobo.onStep(${id(b)}, () => {\n${body(b)}});\n\n`;
+  g.forBlock["ev_mob_enter"] = (b) => `kobo.onMobEnter(${id(b)}, ${place(b)}, () => {\n${body(b)}});\n\n`;
+  g.forBlock["act_kick"] = (b) => `kobo.kick(${v(b, "N", "1")});\n`;
+  g.forBlock["act_remove_mobs"] = (b) => `kobo.removeMobs(${id(b)});\n`;
+  g.forBlock["act_spawn_at"] = (b) => `kobo.spawnAt(${id(b)}, ${place(b)});\n`;
+  g.forBlock["act_fill"] = (b) => {
+    const n = (k: string) => Number(b.getFieldValue(k));
+    return `kobo.fill(${id(b)}, ${n("X1")}, ${n("Y1")}, ${n("Z1")}, ${n("X2")}, ${n("Y2")}, ${n("Z2")});\n`;
+  };
 }
 
 export const EVENT_TYPES = Object.keys(defs).filter((k) => k.startsWith("ev_"));
@@ -292,8 +334,12 @@ export const toolbox = {
         b("act_explode", { POWER: n(3) }),
         b("act_lightning"),
         b("act_spawn", { N: n(1) }),
+        b("act_spawn_at"),
+        b("act_kick", { N: n(1) }),
+        b("act_remove_mobs"),
         b("act_place"),
         b("act_place_random"),
+        b("act_fill"),
         b("act_room"),
         b("act_floor"),
         b("act_weather"),
@@ -338,6 +384,11 @@ export const toolbox = {
         b("act_set_team"),
         b("val_is_team"),
         b("val_team_count"),
+        b("val_other_is_team"),
+        { kind: "label", text: "プレイヤーごとの数（ストック・ラップなど）" },
+        b("act_var_add", { N: n(1) }),
+        b("act_var_set", { N: n(0) }),
+        b("val_var"),
         { kind: "label", text: "ポイント" },
         b("act_point", { N: n(1) }),
         b("act_point_reset"),
@@ -349,12 +400,19 @@ export const toolbox = {
         b("ev_enter"),
         b("ev_below"),
         b("ev_break_at"),
+        b("ev_mob_enter"),
+        b("act_floor_at"),
         b("val_has_place"),
         { kind: "label", text: "バトル" },
         b("ev_player_hit"),
         b("ev_player_die"),
         b("ev_shot_player"),
         b("ev_shot_block"),
+        { kind: "label", text: "かくれんぼ" },
+        b("act_disguise"),
+        b("act_undisguise"),
+        b("ev_found"),
+        b("val_disguised"),
       ],
     },
     {

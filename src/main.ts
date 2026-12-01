@@ -13,6 +13,10 @@ import {
 } from "./project";
 
 Blockly.setLocale(Ja as unknown as Record<string, string>);
+// 「関数」ではなく、子どもにわかりやすい「マイブロック」とよぶ
+Blockly.Msg["PROCEDURES_DEFNORETURN_TITLE"] = "マイブロック";
+Blockly.Msg["PROCEDURES_DEFRETURN_TITLE"] = "マイブロック";
+Blockly.Msg["PROCEDURES_DEFNORETURN_PROCEDURE"] = "なにかする";
 registerBlocks();
 
 let project: KoboProject = loadLocal() ?? TEMPLATES[0].build();
@@ -158,6 +162,7 @@ function renderEditor() {
       ${field("体力（HP）", `<input type="number" min="1" max="500" data-p="mob.hp">`)}
       ${field("はやさ", `<input type="range" min="0.1" max="0.5" step="0.05" data-p="mob.speed">`)}
       ${field("大きさ", `<input type="range" min="0.5" max="3" step="0.25" data-p="mob.scale">`)}
+      ${field("うごき", `<select data-p="mob.still"><option value="false">歩きまわる</option><option value="true">じっとしている（ボールなど）</option></select>`)}
       ${field("せいかく", `<select data-p="mob.hostile"><option value="false">なかよし（にげる）</option><option value="true">こうげきしてくる</option></select>`)}
       ${field("こうげき力", `<input type="number" min="1" max="20" data-p="mob.attack">`)}`;
   }
@@ -194,13 +199,13 @@ function renderEditor() {
     const key = path[path.length - 1];
     const cur = target[key];
     if (input instanceof HTMLInputElement && input.type === "checkbox") input.checked = Boolean(cur);
-    else input.value = String(cur);
+    else input.value = String(cur ?? false);
 
     input.onchange = () => {
       let value: unknown;
       if (input instanceof HTMLInputElement && input.type === "checkbox") value = input.checked;
       else if (input.type === "number" || input.type === "range" || key === "stack") value = Number(input.value);
-      else if (key === "hostile") value = input.value === "true";
+      else if (key === "hostile" || key === "still") value = input.value === "true";
       else value = input.value.trim();
 
       if (key === "id") {

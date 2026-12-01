@@ -8,10 +8,10 @@ export const PRELUDE = `import { world, system, ItemStack, DisplaySlotId } from 
 
 // ===== アドオン工房のお手伝い関数（自動で入ります） =====
 // ctx = いま動いているブロックにとっての「じぶん」「あいて」「場所」
-let ctx = { player: undefined, other: undefined, dim: undefined, loc: undefined, atPlayer: false };
+let ctx = { player: undefined, other: undefined, dim: undefined, loc: undefined, atPlayer: false, entity: undefined };
 
-function setCtx(player, dim, loc, other) {
-  ctx = { player, other, dim: dim ?? player?.dimension, loc: loc ?? player?.location, atPlayer: !loc };
+function setCtx(player, dim, loc, other, entity) {
+  ctx = { player, other, dim: dim ?? player?.dimension, loc: loc ?? player?.location, atPlayer: !loc, entity };
 }
 
 const isPlayer = (e) => { try { return e?.typeId === "minecraft:player"; } catch { return false; } };
@@ -27,7 +27,7 @@ function aim(dist) {
 function setEntityCtx(entity, other) {
   let dim, loc;
   try { dim = entity.dimension; loc = entity.location; } catch { /* もういないモブ */ }
-  setCtx(isPlayer(other) ? other : undefined, dim, loc);
+  setCtx(isPlayer(other) ? other : undefined, dim, loc, undefined, entity);
 }
 
 function tryDo(name, fn) {
@@ -44,6 +44,10 @@ const handlers = { start: [], end: [], timeup: [] };
 const enterWatch = [];  // [場所名, 関数, 中にいる人]
 const belowWatch = [];  // [場所名, 何ブロック下, 関数, 下にいる人]
 const placeBreak = [];  // [場所名, 関数]
+const stepWatch = [];   // [ブロックID, 関数, 乗っている人]
+const mobEnterWatch = []; // [モブID, 場所名, 関数, 中にいるモブ]
+const disguises = new Map(); // プレイヤーID → { entity, last, still, name }
+const near = (l, at) => at && Math.abs(l.x - at.x - 0.5) < 2.5 && Math.abs(l.z - at.z - 0.5) < 2.5 && Math.abs(l.y - at.y) < 3;
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const overworld = () => world.getDimension("overworld");
 
@@ -62,21 +66,39 @@ function scoreBoard() {
   return o;
 }
 const teamTag = (t) => "kobo_team_" + t;
-const TEAMS = ["red", "blue", "oni", "runner"];
+const TEAMS = ["red", "blue", "oni", "runner", "out"];
 const playersOf = (team) =>
   world.getAllPlayers().filter((p) => team === "all" || p.hasTag(teamTag(team)));
 const samePos = (a, b) =>
   a && b && Math.floor(a.x) === b.x && Math.floor(a.y) === b.y && Math.floor(a.z) === b.z;
 
-// 場所に入った・落ちた を見はる（0.2秒ごと）
+// 場所に入った・落ちた・ブロックに乗った・モブが着いた を見はる（0.2秒ごと）
 system.runInterval(() => {
-  if (!enterWatch.length && !belowWatch.length) return;
+  if (!enterWatch.length && !belowWatch.length && !stepWatch.length && !mobEnterWatch.length) return;
   const pl = places();
+  for (const w of mobEnterWatch) {
+    const at = pl[w[1]];
+    let mobs = [];
+    try { mobs = overworld().getEntities({ type: w[0] }); } catch { /* なし */ }
+    for (const e of mobs) {
+      const inside = near(e.location, at);
+      if (inside && !w[3].has(e.id)) { w[3].add(e.id); setCtx(undefined, e.dimension, e.location, undefined, e); tryDo("mobEnter", w[2]); }
+      if (!inside) w[3].delete(e.id);
+    }
+  }
   for (const p of world.getAllPlayers()) {
     const l = p.location;
+    if (stepWatch.length) {
+      let under;
+      try { under = p.dimension.getBlock({ x: l.x, y: l.y - 0.3, z: l.z })?.typeId; } catch { /* 読みこみ中 */ }
+      for (const w of stepWatch) {
+        if (under === w[0] && !w[2].has(p.id)) { w[2].add(p.id); setCtx(p); tryDo("step", w[1]); }
+        if (under !== w[0]) w[2].delete(p.id);
+      }
+    }
     for (const w of enterWatch) {
       const at = pl[w[0]];
-      const inside = at && Math.abs(l.x - at.x - 0.5) < 2 && Math.abs(l.z - at.z - 0.5) < 2 && Math.abs(l.y - at.y) < 3;
+      const inside = near(l, at);
       if (inside && !w[2].has(p.id)) { w[2].add(p.id); setCtx(p); tryDo("enter", w[1]); }
       if (!inside) w[2].delete(p.id);
     }
@@ -96,6 +118,33 @@ world.afterEvents.playerBreakBlock.subscribe((ev) => {
     if (samePos(ev.block.location, pl[name])) { setCtx(ev.player, ev.dimension, ev.block.location); tryDo("break", fn); }
   }
 });
+
+// 化けたブロックを、プレイヤーについていかせる（止まって2秒たつと、マスにぴったり合う）
+system.runInterval(() => {
+  for (const [id, d] of disguises) {
+    const p = world.getEntity(id);
+    if (!p) { tryDo("disguise", () => d.entity.remove()); disguises.delete(id); continue; }
+    const l = p.location;
+    const moved = Math.abs(l.x - d.last.x) + Math.abs(l.y - d.last.y) + Math.abs(l.z - d.last.z) > 0.03;
+    d.last = { x: l.x, y: l.y, z: l.z };
+    d.still = moved ? 0 : d.still + 1;
+    const pos = d.still >= 40 ? { x: Math.floor(l.x) + 0.5, y: Math.floor(l.y + 0.1), z: Math.floor(l.z) + 0.5 } : l;
+    tryDo("disguise", () => d.entity.teleport(pos, { dimension: p.dimension }));
+  }
+}, 1);
+
+const foundHandlers = [];
+world.afterEvents.entityHitEntity.subscribe((ev) => {
+  if (!foundHandlers.length) return;
+  for (const [id, d] of disguises) {
+    if (d.entity.id !== ev.hitEntity.id) continue;
+    const owner = world.getEntity(id);
+    const by = ev.damagingEntity;
+    for (const fn of foundHandlers) { setCtx(owner, undefined, undefined, isPlayer(by) ? by : undefined); tryDo("found", fn); }
+  }
+});
+
+const TEAM_COLOR = { red: "§c", blue: "§9", oni: "§4", runner: "§a", out: "§7" };
 
 const kobo = {
   // --- メッセージ・画面 ---
@@ -192,6 +241,8 @@ const kobo = {
     if (game.timer !== undefined) system.clearRun(game.timer);
     game.timer = undefined;
     fire("end");
+    // 名前の色をもとにもどす
+    world.getAllPlayers().forEach((p) => tryDo("nameTag", () => { if (!disguises.has(p.id)) p.nameTag = p.name; }));
   },
   timeLimit(sec) {
     if (game.timer !== undefined) system.clearRun(game.timer);
@@ -215,8 +266,11 @@ const kobo = {
   },
   setTeam(team) {
     tryDo("team", () => { const p = ctx.player; if (!p) return; TEAMS.forEach((t) => p.removeTag(teamTag(t))); p.addTag(teamTag(team)); });
+    // 頭の上の名前に、チームの色をつける
+    tryDo("teamColor", () => { const p = ctx.player; if (p && !disguises.has(p.id)) p.nameTag = (TEAM_COLOR[team] ?? "") + p.name; });
   },
   isTeam(team) { return team === "all" || (ctx.player?.hasTag(teamTag(team)) ?? false); },
+  otherIsTeam(team) { return isPlayer(ctx.other) && (team === "all" || ctx.other.hasTag(teamTag(team))); },
   teamCount(team) { return playersOf(team).length; },
   splitTeams() {
     const ps = world.getAllPlayers().sort(() => Math.random() - 0.5);
@@ -248,6 +302,54 @@ const kobo = {
       world.getAllPlayers().forEach((p) => { p.onScreenDisplay.setTitle("優勝 " + list[0][0].name + "！"); p.playSound("random.levelup"); });
     });
   },
+  // --- プレイヤーごとの数（ストック・ラップ・ダメージなど） ---
+  addVar(who, name, n) {
+    tryDo("var", () => { const p = who === "other" ? ctx.other : ctx.player; if (isPlayer(p)) p.setDynamicProperty("kobo_v_" + name, kobo.getVar(name, p) + Number(n)); });
+  },
+  setVar(who, name, n) {
+    tryDo("var", () => { const p = who === "other" ? ctx.other : ctx.player; if (isPlayer(p)) p.setDynamicProperty("kobo_v_" + name, Number(n)); });
+  },
+  getVar(name, p = ctx.player) { try { return Number(p?.getDynamicProperty("kobo_v_" + name) ?? 0); } catch { return 0; } },
+  // --- 化ける ---
+  disguise(type) {
+    tryDo("disguise", () => {
+      const p = ctx.player;
+      if (!p) return;
+      kobo.undisguise();
+      const entity = p.dimension.spawnEntity(type, p.location);
+      disguises.set(p.id, { entity, last: { ...p.location }, still: 0 });
+      p.addEffect("invisibility", 20000000, { showParticles: false });
+      p.nameTag = " ";
+    });
+  },
+  undisguise() {
+    tryDo("undisguise", () => {
+      const p = ctx.player;
+      const d = p && disguises.get(p.id);
+      if (!d) return;
+      disguises.delete(p.id);
+      tryDo("remove", () => d.entity.remove());
+      p.removeEffect("invisibility");
+      p.nameTag = p.name;
+    });
+  },
+  isDisguised() { return ctx.player ? disguises.has(ctx.player.id) : false; },
+  onFound(fn) { foundHandlers.push(fn); },
+  // --- モブ ---
+  kick(power) {
+    tryDo("kick", () => {
+      const e = ctx.entity, p = ctx.player;
+      if (!e) return;
+      const d = p ? p.getViewDirection() : { x: 0, y: 0, z: 0 };
+      e.applyImpulse({ x: d.x * Number(power), y: 0.25 + Math.max(0, d.y) * Number(power), z: d.z * Number(power) });
+    });
+  },
+  removeMobs(id) { tryDo("removeMobs", () => overworld().getEntities({ type: id }).forEach((e) => e.remove())); },
+  spawnAt(id, name) {
+    tryDo("spawnAt", () => { const at = places()[name]; if (at) overworld().spawnEntity(id, { x: at.x + 0.5, y: at.y + 0.5, z: at.z + 0.5 }); });
+  },
+  onStep(id, fn) { stepWatch.push([id, fn, new Set()]); },
+  onMobEnter(id, name, fn) { mobEnterWatch.push([id, name, fn, new Set()]); },
   // --- 場所 ---
   setPlace(name, dx, dy, dz) {
     tryDo("setPlace", () => {
@@ -257,6 +359,21 @@ const kobo = {
     });
   },
   hasPlace(name) { return places()[name] !== undefined; },
+  fill(id, x1, y1, z1, x2, y2, z2) {
+    tryDo("fill", () => {
+      const a = here(x1, y1, z1), b = here(x2, y2, z2);
+      ctx.dim?.runCommand(\`fill \${a.x} \${a.y} \${a.z} \${b.x} \${b.y} \${b.z} \${id}\`);
+    });
+  },
+  floorAt(name, id, size) {
+    tryDo("floorAt", () => {
+      const at = places()[name];
+      if (!at) return;
+      const r = Math.floor(size / 2), d = overworld();
+      d.runCommand(\`fill \${at.x - r} \${at.y} \${at.z - r} \${at.x + r} \${at.y + 5} \${at.z + r} air\`);
+      d.runCommand(\`fill \${at.x - r} \${at.y - 1} \${at.z - r} \${at.x + r} \${at.y - 1} \${at.z + r} \${id}\`);
+    });
+  },
   warp(name) {
     tryDo("warp", () => {
       const at = places()[name];

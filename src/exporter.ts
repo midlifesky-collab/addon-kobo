@@ -1,6 +1,7 @@
 // 作品をマイクラ統合版のアドオン（.mcaddon）にする
 import JSZip from "jszip";
 import { type KoboProject, type KoboElement, SIZE, fullId } from "./project";
+import { DISGUISES } from "./catalog";
 
 export const MIN_ENGINE = [1, 21, 90];
 export const SCRIPT_API = "2.0.0";
@@ -81,6 +82,18 @@ function mobBehavior(p: KoboProject, e: KoboElement) {
     "minecraft:pushable": { is_pushable: true, is_pushable_by_piston: true },
     "minecraft:breathable": { total_supply: 15, suffocate_time: 0 },
     "minecraft:nameable": {},
+  };
+  if (o.still) {
+    // じっとしているモブ（ボールなど）：自分では動かないが、たたかれたりおされたりすると動く
+    return {
+      format_version: "1.21.0",
+      "minecraft:entity": {
+        description: { identifier: fullId(p, e), is_spawnable: true, is_summonable: true },
+        components: { ...components, "minecraft:movement": { value: 0 } },
+      },
+    };
+  }
+  Object.assign(components, {
     "minecraft:movement": { value: o.speed },
     "minecraft:movement.basic": {},
     "minecraft:jump.static": {},
@@ -89,7 +102,7 @@ function mobBehavior(p: KoboProject, e: KoboElement) {
     "minecraft:behavior.random_stroll": { priority: 6, speed_multiplier: 1 },
     "minecraft:behavior.look_at_player": { priority: 7, look_distance: 6 },
     "minecraft:behavior.random_look_around": { priority: 8 },
-  };
+  });
   if (o.hostile) {
     Object.assign(components, {
       "minecraft:attack": { damage: o.attack },
@@ -165,6 +178,59 @@ function mobGeometry(p: KoboProject, e: KoboElement) {
   };
 }
 
+// ---------- 化けブロック（かくれんぼ用） ----------
+function disguiseBehavior(id: string) {
+  return {
+    format_version: "1.21.0",
+    "minecraft:entity": {
+      description: { identifier: id, is_spawnable: false, is_summonable: true },
+      components: {
+        "minecraft:type_family": { family: ["kobo_disguise", "inanimate"] },
+        "minecraft:collision_box": { width: 1, height: 1 },
+        "minecraft:health": { value: 9999, max: 9999 },
+        "minecraft:physics": { has_gravity: false, has_collision: false },
+        "minecraft:pushable": { is_pushable: false, is_pushable_by_piston: false },
+        "minecraft:knockback_resistance": { value: 1 },
+        "minecraft:fire_immune": {},
+      },
+    },
+  };
+}
+
+function disguiseClient(id: string, texture: string) {
+  return {
+    format_version: "1.10.0",
+    "minecraft:client_entity": {
+      description: {
+        identifier: id,
+        materials: { default: "entity_alphatest" },
+        textures: { default: texture },
+        geometry: { default: "geometry.kobo_disguise" },
+        render_controllers: ["controller.render.default"],
+      },
+    },
+  };
+}
+
+function disguiseGeometry() {
+  return {
+    format_version: "1.12.0",
+    "minecraft:geometry": [
+      {
+        description: {
+          identifier: "geometry.kobo_disguise",
+          texture_width: SIZE,
+          texture_height: SIZE,
+          visible_bounds_width: 2,
+          visible_bounds_height: 2,
+          visible_bounds_offset: [0, 0.5, 0],
+        },
+        bones: [{ name: "block", pivot: [0, 0, 0], cubes: [cube([-8, 0, -8], [16, 16, 16])] }],
+      },
+    ],
+  };
+}
+
 // ---------- 全体 ----------
 export function buildAddonFiles(p: KoboProject, mainJs: string): Record<string, FileContent> {
   const ver = [1, 0, p.version];
@@ -234,6 +300,16 @@ export function buildAddonFiles(p: KoboProject, mainJs: string): Record<string, 
     files[RP + `models/entity/${e.id}.geo.json`] = json(mobGeometry(p, e));
     files[RP + `textures/entity/${p.namespace}_${e.id}.png`] = { pixels: e.pixels, scale: 1 };
   }
+  // 「化ける」ブロックを使っているときだけ、化けブロック用のモブを入れる
+  if (mainJs.includes("kobo.disguise(")) {
+    for (const [, id, texture] of DISGUISES) {
+      const key = id.split(":")[1];
+      files[BP + `entities/${key}.json`] = json(disguiseBehavior(id));
+      files[RP + `entity/${key}.entity.json`] = json(disguiseClient(id, texture));
+    }
+    files[RP + "models/entity/kobo_disguise.geo.json"] = json(disguiseGeometry());
+  }
+
   if (items.length)
     files[RP + "textures/item_texture.json"] = json({ resource_pack_name: p.namespace, texture_name: "atlas.items", texture_data: itemTex });
   if (blocks.length)

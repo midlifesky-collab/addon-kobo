@@ -21,6 +21,7 @@ export interface MobProps {
   attack: number;
   scale: number;        // 大きさ
   shape: "cube" | "tall";
+  still?: boolean;      // じっとしている（ボールなど）
 }
 
 export interface KoboElement {

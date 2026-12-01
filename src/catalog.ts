@@ -36,6 +36,9 @@ export const VANILLA_BLOCKS: Option[] = [
   ["金鉱石", "minecraft:gold_ore"],
   ["ダイヤモンド鉱石", "minecraft:diamond_ore"],
   ["黒曜石", "minecraft:obsidian"],
+  ["灰色のコンクリート", "minecraft:gray_concrete"],
+  ["白いコンクリート", "minecraft:white_concrete"],
+  ["オークの葉", "minecraft:oak_leaves"],
   ["赤い羊毛", "minecraft:red_wool"],
   ["青い羊毛", "minecraft:blue_wool"],
   ["水", "minecraft:water"],
@@ -70,6 +73,8 @@ export const EFFECTS: Option[] = [
   ["火に強くなる", "fire_resistance"],
   ["ほるのがはやい", "haste"],
   ["ダメージを受けない", "resistance"],
+  ["目が見えない", "blindness"],
+  ["おそくなる", "slowness"],
 ];
 
 export const SOUNDS: Option[] = [
@@ -103,12 +108,24 @@ export const TEAMS: Option[] = [
   ["青チーム", "blue"],
   ["鬼", "oni"],
   ["にげる人", "runner"],
+  ["アウトの人", "out"],
+];
+
+// 化けられるブロック [表示名, モブのID, マイクラにもともとある絵]
+export const DISGUISES: [string, string, string][] = [
+  ["石", "kobo_d:disguise_stone", "textures/blocks/stone"],
+  ["木の板", "kobo_d:disguise_planks", "textures/blocks/planks_oak"],
+  ["干し草", "kobo_d:disguise_hay", "textures/blocks/hay_block_side"],
+  ["本だな", "kobo_d:disguise_bookshelf", "textures/blocks/bookshelf"],
+  ["丸石", "kobo_d:disguise_cobble", "textures/blocks/cobblestone"],
+  ["レンガ", "kobo_d:disguise_brick", "textures/blocks/brick"],
 ];
 
 export const GAMEMODES: Option[] = [
   ["アドベンチャー（こわせない）", "adventure"],
   ["サバイバル", "survival"],
   ["クリエイティブ", "creative"],
+  ["見るだけ（スペクテイター）", "spectator"],
 ];
 
 export const TIMES: Option[] = [

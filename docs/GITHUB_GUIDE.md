@@ -30,6 +30,20 @@ GitHub Desktop の左上「History」タブを押すと、コミットが1つず
 4. 「Commit to main」を押す（＝セーブ）
 5. 上の「Push origin」を押す（＝GitHubに送る）
 
+## 3-2. Claudeから更新を受け取ったとき
+
+Claudeは、PCの `C:\midlifesky\addon-kobo` フォルダに直接ファイルを書きこみます。
+
+1. GitHub Desktop を開くと、左の「Changes」に変わったファイルが出る
+2. ファイルを1つずつクリックして、右側で変わった行を見る（緑＝ふえた行、赤＝消えた行）
+3. 気になるところがあれば、コミットする前にClaudeに質問する
+4. 左下の「Summary」に何をしたかを書いて「Commit to main」
+5. 上の「Push origin」でGitHubに送る
+6. GitHubの「Actions」タブで、自動公開が緑のチェックになるのを待つ（2〜3分）
+7. 公開ページを Ctrl＋F5 で開き直すと、新しい版になっている
+
+もし変更を取り消したくなったら：コミットする前なら、ファイルを右クリック →「Discard changes」で元にもどせます。
+
 ## 4. ブランチで安全に試す
 
 1. 上の「Current branch」→「New branch」→ 名前（例：`try-new-block`）
