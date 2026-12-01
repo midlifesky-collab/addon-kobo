@@ -146,7 +146,20 @@ actionBlock("act_undisguise", "化けるのをやめる", [], COLORS.game);
 valueBlock("val_disguised", "化けている？", "Boolean", COLORS.game);
 eventBlock("ev_found", "化けている人が見つかったとき", [], COLORS.game, "じぶん＝見つかった人、あいて＝見つけた人（化けたブロックをたたいたとき）");
 eventBlock("ev_step_on", "%1 の上に乗ったとき", [dd("ID", blockMenu)], COLORS.event, "加速パネルやジャンプ台に使えます");
-eventBlock("ev_mob_enter", "%1 が場所 %2 に着いたとき", [dd("ID", mobMenu), fplace("ゴール")], COLORS.game, "ボールがゴールに入ったとき、などに使えます");
+eventBlock("ev_mob_enter", "%1 が場所 %2 に着いたとき（はんい %3）", [dd("ID", mobMenu), fplace("ゴール"), fnum("R", 2.5, 0.5, 10)], COLORS.game, "ボールがゴールに入ったとき、などに使えます。じぶん＝最後にけった・投げた人");
+
+// ---- 第4弾：ぬりバトル・野球・バスケ用 ----
+actionBlock("act_paint", "当たったところのまわりを %1 でぬる  大きさ %2", [dd("ID", blockMenu), fnum("SIZE", 2, 1, 4)], COLORS.world, "「弾がブロックに当たったとき」の中で使います（空気とガラスはぬりません）");
+actionBlock("act_paint_team", "じぶんのチームの色でぬる  大きさ %1", [fnum("SIZE", 2, 1, 4)], COLORS.game, "赤チームは赤い羊毛、青チームは青い羊毛でぬります");
+valueBlock("val_count_blocks", "場所 %1 の広さ %2 の床にある %3 の数", "Number", COLORS.game, [fplace("センター"), fnum("SIZE", 31, 3, 61), dd("ID", blockMenu)]);
+valueBlock("val_item_count", "持っている %1 の数", "Number", COLORS.player, [dd("ID", giveMenu)]);
+actionBlock("act_throw", "%1 を 場所 %2 から 場所 %3 に向けて投げる  強さ %4", [dd("ID", mobMenu), fplace("マウンド"), { type: "field_input", name: "PLACE2", text: "ホーム" }, num("N")], COLORS.world, "山なりに投げます。強さが大きいほど、はやくてまっすぐ");
+actionBlock("act_throw_look", "見ている向きに %1 を投げる  強さ %2", [dd("ID", mobMenu), num("N")], COLORS.player, "投げた人が「じぶん」として記録されます");
+eventBlock("ev_mob_land", "%1 が地面に落ちたとき", [dd("ID", mobMenu)], COLORS.game, "じぶん＝最後にけった・投げた人（いないときは、だれでもない）");
+actionBlock("act_remove_this", "このモブを消す", [], COLORS.world, "「モブが〜したとき」の中で使います");
+valueBlock("val_distance", "場所 %1 からのきょり", "Number", COLORS.game, [fplace("ホーム")]);
+valueBlock("val_has_owner", "じぶんがいる？", "Boolean", COLORS.game);
+actionBlock("act_warp_face", "場所 %1 へワープして 場所 %2 の方を向く", [fplace("ホーム"), { type: "field_input", name: "PLACE2", text: "マウンド" }], COLORS.game);
 actionBlock("act_kick", "モブをけとばす  強さ %1", [num("N")], COLORS.world, "「モブをたたいたとき」の中で使うと、見ている向きにとんでいきます");
 actionBlock("act_remove_mobs", "%1 をぜんぶ消す", [dd("ID", mobMenu)], COLORS.world);
 actionBlock("act_spawn_at", "場所 %1 に %2 を1ぴき出す", [fplace("センター"), dd("ID", mobMenu)], COLORS.world);
@@ -292,7 +305,22 @@ function registerGenerators() {
   g.forBlock["val_disguised"] = () => ["kobo.isDisguised()", Order.FUNCTION_CALL];
   g.forBlock["ev_found"] = (b) => `kobo.onFound(() => {\n${body(b)}});\n\n`;
   g.forBlock["ev_step_on"] = (b) => `kobo.onStep(${id(b)}, () => {\n${body(b)}});\n\n`;
-  g.forBlock["ev_mob_enter"] = (b) => `kobo.onMobEnter(${id(b)}, ${place(b)}, () => {\n${body(b)}});\n\n`;
+  g.forBlock["ev_mob_enter"] = (b) => `kobo.onMobEnter(${id(b)}, ${place(b)}, ${Number(b.getFieldValue("R"))}, () => {\n${body(b)}});\n\n`;
+  // 第4弾
+  g.forBlock["act_paint"] = (b) => `kobo.paint(${id(b)}, ${Number(b.getFieldValue("SIZE"))});\n`;
+  g.forBlock["act_paint_team"] = (b) => `kobo.paintTeam(${Number(b.getFieldValue("SIZE"))});\n`;
+  g.forBlock["val_count_blocks"] = (b) => [`kobo.countBlocks(${place(b)}, ${Number(b.getFieldValue("SIZE"))}, ${id(b)})`, Order.FUNCTION_CALL];
+  g.forBlock["val_item_count"] = (b) => [`kobo.itemCount(${id(b)})`, Order.FUNCTION_CALL];
+  g.forBlock["act_throw"] = (b) => {
+    const f = (k: string) => q(String(b.getFieldValue(k)));
+    return `kobo.throwMob(${id(b)}, ${f("PLACE")}, ${f("PLACE2")}, ${v(b, "N", "2")});\n`;
+  };
+  g.forBlock["act_throw_look"] = (b) => `kobo.throwLook(${id(b)}, ${v(b, "N", "1")});\n`;
+  g.forBlock["ev_mob_land"] = (b) => `kobo.onMobLand(${id(b)}, () => {\n${body(b)}});\n\n`;
+  g.forBlock["act_remove_this"] = () => `kobo.removeThis();\n`;
+  g.forBlock["val_distance"] = (b) => [`kobo.distance(${place(b)})`, Order.FUNCTION_CALL];
+  g.forBlock["val_has_owner"] = () => ["(ctx.player !== undefined)", Order.ATOMIC];
+  g.forBlock["act_warp_face"] = (b) => `kobo.warpFace(${place(b)}, ${q(String(b.getFieldValue("PLACE2")))});\n`;
   g.forBlock["act_kick"] = (b) => `kobo.kick(${v(b, "N", "1")});\n`;
   g.forBlock["act_remove_mobs"] = (b) => `kobo.removeMobs(${id(b)});\n`;
   g.forBlock["act_spawn_at"] = (b) => `kobo.spawnAt(${id(b)}, ${place(b)});\n`;
@@ -336,10 +364,13 @@ export const toolbox = {
         b("act_spawn", { N: n(1) }),
         b("act_spawn_at"),
         b("act_kick", { N: n(1) }),
+        b("act_throw", { N: n(2) }),
         b("act_remove_mobs"),
+        b("act_remove_this"),
         b("act_place"),
         b("act_place_random"),
         b("act_fill"),
+        b("act_paint"),
         b("act_room"),
         b("act_floor"),
         b("act_weather"),
@@ -353,6 +384,8 @@ export const toolbox = {
         b("act_give", { N: n(1) }),
         b("act_effect", { SEC: n(10) }),
         b("act_give_random", { N: n(1) }),
+        b("act_throw_look", { N: n(1) }),
+        b("val_item_count"),
         b("act_jump", { N: n(5) }),
         b("act_knockback", { N: n(2) }),
         b("act_heal"),
@@ -401,6 +434,10 @@ export const toolbox = {
         b("ev_below"),
         b("ev_break_at"),
         b("ev_mob_enter"),
+        b("ev_mob_land"),
+        b("val_has_owner"),
+        b("val_distance"),
+        b("act_warp_face"),
         b("act_floor_at"),
         b("val_has_place"),
         { kind: "label", text: "バトル" },
@@ -408,6 +445,9 @@ export const toolbox = {
         b("ev_player_die"),
         b("ev_shot_player"),
         b("ev_shot_block"),
+        { kind: "label", text: "ぬりバトル" },
+        b("act_paint_team"),
+        b("val_count_blocks"),
         { kind: "label", text: "かくれんぼ" },
         b("act_disguise"),
         b("act_undisguise"),

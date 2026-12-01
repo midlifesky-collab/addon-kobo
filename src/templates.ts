@@ -632,6 +632,257 @@ function soccer(): KoboProject {
   ], ws);
 }
 
+
+const BASEBALL = drawFromRows(
+  [
+    "aaaaaaaaaaaaaaaa",
+    "awwwwwwwwwwwwwwa",
+    "awwrwwwwwwwwrwwa",
+    "awwwrwwwwwwrwwwa",
+    "awwrwwwwwwwwrwwa",
+    "awwwrwwwwwwrwwwa",
+    "awwrwwwwwwwwrwwa",
+    "awwwrwwwwwwrwwwa",
+    "awwrwwwwwwwwrwwa",
+    "awwwrwwwwwwrwwwa",
+    "awwrwwwwwwwwrwwa",
+    "awwwrwwwwwwrwwwa",
+    "awwrwwwwwwwwrwwa",
+    "awwwwwwwwwwwwwwa",
+    "awwwwwwwwwwwwwwa",
+    "aaaaaaaaaaaaaaaa",
+  ],
+  { a: "#bdbdbd", w: "#ffffff", r: "#e0284a" },
+);
+
+const BAT = drawFromRows(
+  [
+    "..............aa",
+    ".............abb",
+    "............abbb",
+    "...........abbba",
+    "..........abbba.",
+    ".........abbba..",
+    "........abbba...",
+    ".......abbba....",
+    "......abba......",
+    ".....abba.......",
+    "....abba........",
+    "...abba.........",
+    "..cca...........",
+    ".ccc............",
+    ".cc.............",
+    "................",
+  ],
+  { a: "#8d5a2b", b: "#d7a86e", c: "#23243a" },
+);
+
+const BASKETBALL = drawFromRows(
+  [
+    "aaaaaaaaaaaaaaaa",
+    "abbbbbbkbbbbbbba",
+    "abbbbbbkbbbbbbba",
+    "akbbbbbkbbbbbbka",
+    "abkbbbbkbbbbbkba",
+    "abbkbbbkbbbbkbba",
+    "abbbkbbkbbbkbbba",
+    "akkkkkkkkkkkkkka",
+    "abbbkbbkbbbkbbba",
+    "abbkbbbkbbbbkbba",
+    "abkbbbbkbbbbbkba",
+    "akbbbbbkbbbbbbka",
+    "abbbbbbkbbbbbbba",
+    "abbbbbbkbbbbbbba",
+    "abbbbbbkbbbbbbba",
+    "aaaaaaaaaaaaaaaa",
+  ],
+  { a: "#b34700", b: "#ff8a1f", k: "#23243a" },
+);
+
+// ---- 8. ぬりバトル ----
+function paintBattle(): KoboProject {
+  const RED = "v_red", BLUE = "v_blue";
+  const snow = "minecraft:snowball";
+  const backHome = (): B => ifBlock([[isTeam("red"), [blk("act_warp", { PLACE: "赤じんち" })]]], [blk("act_warp", { PLACE: "青じんち" })]);
+  const ws = workspace([
+    joinWithFlag("スタートの旗を使うと、ぬりバトルのステージができて始まるよ（2人以上で遊ぼう）"),
+    ev("ev_item_use", 0, 0, { ID: FLAG }, [
+      ifBlock([[not(running()), [
+        fill("minecraft:air", -16, 16, 0, 6, -16, 16),
+        fill("minecraft:white_concrete", -16, 16, -1, -1, -16, 16),
+        fill("minecraft:glass", -16, 16, 0, 2, -16, 16),
+        fill("minecraft:air", -15, 15, 0, 2, -15, 15),
+        fill("minecraft:white_concrete", -6, -5, 0, 1, -6, -5),
+        fill("minecraft:white_concrete", 5, 6, 0, 1, -6, -5),
+        fill("minecraft:white_concrete", -6, -5, 0, 1, 5, 6),
+        fill("minecraft:white_concrete", 5, 6, 0, 1, 5, 6),
+        fill("minecraft:white_concrete", -3, 3, 0, 1, 0, 0),
+        setPlace("センター", 0, 0, 0),
+        setPlace("赤じんち", 0, 0, -13),
+        setPlace("青じんち", 0, 0, 13),
+        blk("act_game_start"),
+      ]]]),
+    ], "白いステージとかくれる柱を自動でつくります"),
+    ev("ev_game_start", 0, 0, undefined, [
+      blk("act_split"),
+      each("all", [...prepare(), give(snow, 16), backHome()]),
+      each("red", [title("赤チーム"), say("雪玉を投げて、床を赤くぬろう！")]),
+      each("blue", [title("青チーム"), say("雪玉を投げて、床を青くぬろう！")]),
+      blk("act_point_reset"),
+      blk("act_time_limit", undefined, { SEC: numb(120) }),
+    ], "赤と青に分かれて、雪玉を16こずつくばります"),
+    ev("ev_shot_block", 0, 0, undefined, [
+      ifBlock([[running(), [blk("act_paint_team", { SIZE: 2 }), blk("act_point", { WHO: "self" }, { N: numb(1) })]]]),
+    ], "じぶん＝投げた人。当たったところのまわりを、チームの色でぬります"),
+    ev("ev_shot_player", 0, 0, undefined, [
+      ifBlock([[and(running(), not(and(isTeam("red"), blk("val_other_is_team", { TEAM: "red" })))), [
+        ifBlock([[not(and(isTeam("blue"), blk("val_other_is_team", { TEAM: "blue" }))), [
+          blk("act_point", { WHO: "other" }, { N: numb(5) }),
+          say("やられた！ じんちにもどるよ"),
+          backHome(),
+        ]]]),
+      ]]]),
+    ], "じぶん＝当たった人。ちがうチームの雪玉に当たったら、じんちにもどされる"),
+    ev("ev_interval", 0, 0, { SEC: 1 }, [
+      ifBlock([[and(running(), compare("LT", blk("val_item_count", { ID: snow }), num(16))), [give(snow, 1)]]]),
+    ], "1秒ごとに、雪玉が1こずつふえる（16こまで）"),
+    ev("ev_time_up", 0, 0, undefined, [
+      setVarTo(RED, blk("val_count_blocks", { PLACE: "センター", SIZE: 31, ID: "minecraft:red_wool" })),
+      setVarTo(BLUE, blk("val_count_blocks", { PLACE: "センター", SIZE: 31, ID: "minecraft:blue_wool" })),
+      msgB(join(text("赤 "), getVar(RED), text(" マス  ／  青 "), getVar(BLUE), text(" マス"))),
+      ifBlock([
+        [compare("GT", getVar(RED), getVar(BLUE)), [each("all", [titleB(text("赤チームの勝ち！"))])]],
+        [compare("GT", getVar(BLUE), getVar(RED)), [each("all", [titleB(text("青チームの勝ち！"))])]],
+      ], [each("all", [titleB(text("引き分け！"))])]),
+      blk("act_game_end"),
+    ], "時間切れになったら、床の赤と青のマスを数えて、多いほうが勝ち"),
+    resetAfterGame(),
+  ], [{ name: "赤のマス", id: RED }, { name: "青のマス", id: BLUE }]);
+  return newProject("ぬりバトル", [flagItem()], ws);
+}
+
+// ---- 9. ホームラン競争 ----
+function homeRun(): KoboProject {
+  const ball = "kobo:baseball";
+  const bat = "kobo:bat";
+  const LEFT = "v_left";
+  const ws = workspace([
+    joinWithFlag("スタートの旗を使うと、野球場ができてホームラン競争が始まるよ"),
+    ev("ev_item_use", 0, 0, { ID: FLAG }, [
+      ifBlock([[not(running()), [
+        fill("minecraft:air", -15, 15, 0, 10, -4, 45),
+        fill("minecraft:grass_block", -15, 15, -1, -1, -4, 45),
+        fill("minecraft:gold_block", -15, 15, -1, -1, 30, 30),
+        fill("minecraft:white_concrete", 0, 0, -1, -1, 0, 0),
+        fill("minecraft:sand", -1, 1, -1, -1, 11, 13),
+        setPlace("ホーム", 0, 0, 0),
+        setPlace("マウンド", 0, 0, 12),
+        blk("act_game_start"),
+      ]]]),
+    ], "旗を使った場所がホームベース。前に野球場をつくります（金のラインより先がホームラン）"),
+    ev("ev_game_start", 0, 0, undefined, [
+      blk("act_point_reset"),
+      setVarTo(LEFT, num(10)),
+      each("all", [blk("act_warp_face", { PLACE: "ホーム", PLACE2: "マウンド" }), ...prepare(), give(bat)]),
+      msg("ピッチャーが10球投げるよ。ボールが来たら、バットでたたいて打ち返そう！"),
+      withBody(blk("act_wait", undefined, { SEC: numb(2) }), [procCall("投げる")]),
+    ], "全員をホームベースに集めて、マウンドの方を向かせます"),
+    procDef("投げる", 0, 0, [
+      ifBlock([[and(running(), compare("GT", getVar(LEFT), num(0))), [
+        changeVar(LEFT, -1),
+        blk("act_throw", { ID: ball, PLACE: "マウンド", PLACE2: "ホーム" }, { N: numb(2) }),
+        each("all", [blk("act_actionbar", undefined, { TEXT: { block: join(text("のこり "), getVar(LEFT), text(" 球")) } })]),
+        withBody(blk("act_wait", undefined, { SEC: numb(5) }), [procCall("投げる")]),
+      ]]], [
+        withBody(blk("act_wait", undefined, { SEC: numb(3) }), [blk("act_ranking"), blk("act_game_end")]),
+      ]),
+    ], "マイブロック「投げる」は、5秒まってから自分をもう一度よびます（くりかえしのしくみ）"),
+    ev("ev_mob_hit", 0, 0, { ID: ball }, [blk("act_kick", undefined, { N: numb(3.5) }), blk("act_sound", { ID: "random.explode" })],
+      "ボールをたたくと、見ている向きに飛んでいく。少し上を向いて打つのがコツ"),
+    ev("ev_mob_land", 0, 0, { ID: ball }, [
+      ifBlock([[blk("val_has_owner"), [
+        ifBlock([
+          [compare("GT", blk("val_distance", { PLACE: "ホーム" }), num(29)), [
+            each("all", [titleB(text("ホームラン！"))]),
+            blk("act_point", { WHO: "self" }, { N: numb(3) }),
+          ]],
+          [compare("GT", blk("val_distance", { PLACE: "ホーム" }), num(9)), [
+            titleB(text("ヒット！")),
+            blk("act_point", { WHO: "self" }, { N: numb(1) }),
+          ]],
+        ], [titleB(text("ファウル"))]),
+        msgB(join(blk("val_name"), text(" の打球  "), blk("val_distance", { PLACE: "ホーム" }), text(" ブロック"))),
+      ]]], [msg("ストライク！")]),
+      blk("act_remove_this"),
+    ], "じぶん＝最後に打った人。だれも打っていなければストライク。30ブロック以上でホームラン"),
+    resetAfterGame([blk("act_remove_mobs", { ID: ball })]),
+  ], [{ name: "のこり球", id: LEFT }]);
+  return newProject("ホームラン競争", [
+    flagItem(),
+    { kind: "item", id: "bat", name: "バット", pixels: BAT, item: { stack: 1, glint: false, food: false, handEquipped: true } },
+    { kind: "mob", id: "baseball", name: "野球ボール", pixels: BASEBALL, mob: { hp: 9999, speed: 0.25, hostile: false, attack: 1, scale: 0.5, shape: "cube", still: true } },
+  ], ws);
+}
+
+// ---- 10. バスケ（シュート対決） ----
+function basketball(): KoboProject {
+  const ball = "kobo:basketball_mob";
+  const item = "kobo:basketball";
+  const ws = workspace([
+    joinWithFlag("スタートの旗を使うと、バスケのゴールができてシュート対決が始まるよ"),
+    ev("ev_item_use", 0, 0, { ID: FLAG }, [
+      ifBlock([[not(running()), [
+        fill("minecraft:air", -8, 8, 0, 8, -2, 16),
+        fill("minecraft:oak_planks", -8, 8, -1, -1, -2, 16),
+        fill("minecraft:gray_concrete", 0, 0, 0, 6, 14, 14),
+        fill("minecraft:white_concrete", -2, 2, 4, 6, 13, 13),
+        fill("minecraft:orange_concrete", -1, 1, 3, 3, 10, 12),
+        fill("minecraft:air", 0, 0, 3, 3, 11, 11),
+        setPlace("シュート", 0, 0, 4),
+        setPlace("リング", 0, 3, 11),
+        blk("act_game_start"),
+      ]]]),
+    ], "旗を使った場所の前に、バスケのゴールをつくります（オレンジのわっかのまん中に入れる）"),
+    ev("ev_game_start", 0, 0, undefined, [
+      blk("act_point_reset"),
+      each("all", [
+        blk("act_warp_face", { PLACE: "シュート", PLACE2: "リング" }),
+        ...prepare(),
+        give(item),
+        blk("act_var_set", { WHO: "self", NAME: "ボール" }, { N: numb(1) }),
+      ]),
+      msg("バスケットボールを使うと、見ている向きに投げられるよ。リングに入れたら+2ポイント！"),
+      blk("act_time_limit", undefined, { SEC: numb(90) }),
+    ]),
+    ev("ev_item_use", 0, 0, { ID: item }, [
+      ifBlock([[and(running(), compare("GT", pvar("ボール"), num(0))), [
+        blk("act_var_add", { WHO: "self", NAME: "ボール" }, { N: numb(-1) }),
+        blk("act_throw_look", { ID: ball }, { N: numb(1.1) }),
+      ]]], [blk("act_actionbar", undefined, { TEXT: txt("ボールがもどってくるまで待ってね") })]),
+    ], "ボールは1人1こ。投げたボールが地面に落ちると、手もとにもどる"),
+    ev("ev_mob_enter", 0, 0, { ID: ball, PLACE: "リング", R: 1 }, [
+      ifBlock([[and(running(), blk("val_has_owner")), [
+        blk("act_point", { WHO: "self" }, { N: numb(2) }),
+        titleB(text("ナイスシュート！")),
+        blk("act_sound", { ID: "random.levelup" }),
+        blk("act_particle", { ID: "minecraft:totem_particle" }),
+        msgB(join(blk("val_name"), text(" がシュートを決めた！"))),
+      ]]]),
+    ], "じぶん＝投げた人。リングのまん中（はんい1）を通ったらゴール"),
+    ev("ev_mob_land", 0, 0, { ID: ball }, [
+      blk("act_var_add", { WHO: "self", NAME: "ボール" }, { N: numb(1) }),
+      blk("act_remove_this"),
+    ], "地面に落ちたボールは消えて、投げた人の手もとにもどる"),
+    ev("ev_time_up", 0, 0, undefined, [blk("act_ranking"), blk("act_game_end")]),
+    resetAfterGame([blk("act_remove_mobs", { ID: ball })]),
+  ]);
+  return newProject("バスケ", [
+    flagItem(),
+    { kind: "item", id: "basketball", name: "バスケットボール", pixels: BASKETBALL, item: { stack: 1, glint: false, food: false, handEquipped: false } },
+    { kind: "mob", id: "basketball_mob", name: "ボール", pixels: BASKETBALL, mob: { hp: 9999, speed: 0.25, hostile: false, attack: 1, scale: 0.6, shape: "cube", still: true } },
+  ], ws);
+}
+
 export interface Template {
   id: string;
   name: string;
@@ -649,4 +900,7 @@ export const TEMPLATES: Template[] = [
   { id: "smash", name: "ふっとばしバトル", emoji: "💥", level: "★★", desc: "たたかれるほどダメージ%がふえて遠くへふっとぶ。空中ステージから落ちるとストックがへる", build: smashBattle },
   { id: "race", name: "ダッシュレース", emoji: "🏁", level: "★★★", desc: "コースを自動でつくって3周レース。チェックポイント・ラップ・加速パネル入り", build: dashRace },
   { id: "soccer", name: "サッカー", emoji: "⚽", level: "★★★", desc: "赤と青のチーム戦。ボールをけってゴールに入れよう。サッカー場も自動でつくる", build: soccer },
+  { id: "paint", name: "ぬりバトル", emoji: "🎨", level: "★★★", desc: "雪玉を投げて床をチームの色にぬる。時間切れでマスの数が多いチームの勝ち", build: paintBattle },
+  { id: "homerun", name: "ホームラン競争", emoji: "⚾", level: "★★★", desc: "ピッチャーが投げる10球を打ち返す。飛んだきょりでヒット・ホームラン", build: homeRun },
+  { id: "basket", name: "バスケ", emoji: "🏀", level: "★★", desc: "ボールを投げてリングに入れるシュート対決。投げたボールは手もとにもどる", build: basketball },
 ];

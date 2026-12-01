@@ -47,7 +47,11 @@ const placeBreak = [];  // [場所名, 関数]
 const stepWatch = [];   // [ブロックID, 関数, 乗っている人]
 const mobEnterWatch = []; // [モブID, 場所名, 関数, 中にいるモブ]
 const disguises = new Map(); // プレイヤーID → { entity, last, still, name }
-const near = (l, at) => at && Math.abs(l.x - at.x - 0.5) < 2.5 && Math.abs(l.z - at.z - 0.5) < 2.5 && Math.abs(l.y - at.y) < 3;
+const near = (l, at, r = 2.5) => at && Math.abs(l.x - at.x - 0.5) < r && Math.abs(l.z - at.z - 0.5) < r && Math.abs(l.y - at.y - (r < 2 ? 0.5 : 0)) < r + 0.5;
+const mobLandWatch = []; // [モブID, 関数, 空中にいるモブ]
+// モブを最後にけった・投げたプレイヤー
+const ownerOf = (e) => { try { const id = e.getDynamicProperty("kobo_by"); return id ? world.getEntity(id) : undefined; } catch { return undefined; } };
+const setOwner = (e, p) => tryDo("owner", () => e.setDynamicProperty("kobo_by", p?.id));
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const overworld = () => world.getDimension("overworld");
 
@@ -74,6 +78,16 @@ const samePos = (a, b) =>
 
 // 場所に入った・落ちた・ブロックに乗った・モブが着いた を見はる（0.2秒ごと）
 system.runInterval(() => {
+  for (const w of mobLandWatch) {
+    let mobs = [];
+    try { mobs = overworld().getEntities({ type: w[0] }); } catch { /* なし */ }
+    for (const e of mobs) {
+      let onGround = false;
+      try { onGround = e.isOnGround; } catch { continue; }
+      if (!onGround) w[2].add(e.id);
+      else if (w[2].has(e.id)) { w[2].delete(e.id); setCtx(ownerOf(e), e.dimension, e.location, undefined, e); tryDo("land", w[1]); }
+    }
+  }
   if (!enterWatch.length && !belowWatch.length && !stepWatch.length && !mobEnterWatch.length) return;
   const pl = places();
   for (const w of mobEnterWatch) {
@@ -81,8 +95,8 @@ system.runInterval(() => {
     let mobs = [];
     try { mobs = overworld().getEntities({ type: w[0] }); } catch { /* なし */ }
     for (const e of mobs) {
-      const inside = near(e.location, at);
-      if (inside && !w[3].has(e.id)) { w[3].add(e.id); setCtx(undefined, e.dimension, e.location, undefined, e); tryDo("mobEnter", w[2]); }
+      const inside = near(e.location, at, w[4]);
+      if (inside && !w[3].has(e.id)) { w[3].add(e.id); setCtx(ownerOf(e), e.dimension, e.location, undefined, e); tryDo("mobEnter", w[2]); }
       if (!inside) w[3].delete(e.id);
     }
   }
@@ -341,6 +355,7 @@ const kobo = {
       const e = ctx.entity, p = ctx.player;
       if (!e) return;
       const d = p ? p.getViewDirection() : { x: 0, y: 0, z: 0 };
+      if (p) setOwner(e, p);
       e.applyImpulse({ x: d.x * Number(power), y: 0.25 + Math.max(0, d.y) * Number(power), z: d.z * Number(power) });
     });
   },
@@ -349,7 +364,74 @@ const kobo = {
     tryDo("spawnAt", () => { const at = places()[name]; if (at) overworld().spawnEntity(id, { x: at.x + 0.5, y: at.y + 0.5, z: at.z + 0.5 }); });
   },
   onStep(id, fn) { stepWatch.push([id, fn, new Set()]); },
-  onMobEnter(id, name, fn) { mobEnterWatch.push([id, name, fn, new Set()]); },
+  onMobEnter(id, name, r, fn) { mobEnterWatch.push([id, name, fn, new Set(), Number(r)]); },
+  onMobLand(id, fn) { mobLandWatch.push([id, fn, new Set()]); },
+  removeThis() { tryDo("removeThis", () => ctx.entity?.remove()); },
+  // 場所から場所へ、山なりに投げる（強さが大きいほど、はやくてまっすぐ）
+  throwMob(id, from, to, power) {
+    tryDo("throwMob", () => {
+      const pl = places(), a = pl[from], b = pl[to];
+      if (!a || !b) return;
+      const start = { x: a.x + 0.5, y: a.y + 1.5, z: a.z + 0.5 };
+      const e = overworld().spawnEntity(id, start);
+      const dx = b.x + 0.5 - start.x, dz = b.z + 0.5 - start.z, dy = b.y + 1 - start.y;
+      const t = Math.max(6, 40 / Number(power)); // 着くまでの時間（tick）
+      const drag = (1 - Math.pow(0.91, t)) / 0.09; // 空気でおそくなる分
+      e.applyImpulse({ x: dx / drag, y: (dy + 0.04 * t * t) / t * 1.1, z: dz / drag });
+    });
+  },
+  // 見ている向きに投げる（投げた人が「じぶん」として記録される）
+  throwLook(id, power) {
+    tryDo("throwLook", () => {
+      const p = ctx.player;
+      if (!p) return;
+      const d = p.getViewDirection();
+      const e = p.dimension.spawnEntity(id, { x: p.location.x + d.x, y: p.location.y + 1.5 + d.y, z: p.location.z + d.z });
+      setOwner(e, p);
+      e.applyImpulse({ x: d.x * Number(power), y: d.y * Number(power) + 0.1, z: d.z * Number(power) });
+    });
+  },
+  // --- ぬる・数える ---
+  paint(id, r) {
+    tryDo("paint", () => {
+      const R = Math.round(Number(r));
+      for (let x = -R; x <= R; x++) for (let y = -R; y <= R; y++) for (let z = -R; z <= R; z++) {
+        if (x * x + y * y + z * z > R * R + 0.5) continue;
+        const b = ctx.dim?.getBlock(here(x, y, z));
+        if (b && b.typeId !== "minecraft:air" && b.typeId !== "minecraft:glass") b.setType(id);
+      }
+    });
+  },
+  paintTeam(r) {
+    const p = ctx.player;
+    const id = p?.hasTag(teamTag("red")) ? "minecraft:red_wool" : p?.hasTag(teamTag("blue")) ? "minecraft:blue_wool" : undefined;
+    if (id) kobo.paint(id, r);
+  },
+  countBlocks(name, size, id) {
+    let n = 0;
+    tryDo("count", () => {
+      const at = places()[name];
+      if (!at) return;
+      const r = Math.floor(Number(size) / 2), d = overworld();
+      for (let x = -r; x <= r; x++) for (let z = -r; z <= r; z++) {
+        if (d.getBlock({ x: at.x + x, y: at.y - 1, z: at.z + z })?.typeId === id) n++;
+      }
+    });
+    return n;
+  },
+  itemCount(id) {
+    let n = 0;
+    tryDo("itemCount", () => {
+      const inv = ctx.player?.getComponent("minecraft:inventory")?.container;
+      for (let i = 0; inv && i < inv.size; i++) { const it = inv.getItem(i); if (it?.typeId === id) n += it.amount; }
+    });
+    return n;
+  },
+  distance(name) {
+    const at = places()[name];
+    if (!at || !ctx.loc) return 0;
+    return Math.round(Math.hypot(ctx.loc.x - at.x - 0.5, ctx.loc.z - at.z - 0.5));
+  },
   // --- 場所 ---
   setPlace(name, dx, dy, dz) {
     tryDo("setPlace", () => {
@@ -372,6 +454,12 @@ const kobo = {
       const r = Math.floor(size / 2), d = overworld();
       d.runCommand(\`fill \${at.x - r} \${at.y} \${at.z - r} \${at.x + r} \${at.y + 5} \${at.z + r} air\`);
       d.runCommand(\`fill \${at.x - r} \${at.y - 1} \${at.z - r} \${at.x + r} \${at.y - 1} \${at.z + r} \${id}\`);
+    });
+  },
+  warpFace(name, look) {
+    tryDo("warpFace", () => {
+      const pl = places(), at = pl[name], to = pl[look];
+      if (at && ctx.player) ctx.player.teleport({ x: at.x + 0.5, y: at.y + 1, z: at.z + 0.5 }, { dimension: overworld(), facingLocation: to ? { x: to.x + 0.5, y: to.y + 1.5, z: to.z + 0.5 } : undefined });
     });
   },
   warp(name) {

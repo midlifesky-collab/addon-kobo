@@ -38,6 +38,7 @@ export const VANILLA_BLOCKS: Option[] = [
   ["黒曜石", "minecraft:obsidian"],
   ["灰色のコンクリート", "minecraft:gray_concrete"],
   ["白いコンクリート", "minecraft:white_concrete"],
+  ["オレンジのコンクリート", "minecraft:orange_concrete"],
   ["オークの葉", "minecraft:oak_leaves"],
   ["赤い羊毛", "minecraft:red_wool"],
   ["青い羊毛", "minecraft:blue_wool"],
