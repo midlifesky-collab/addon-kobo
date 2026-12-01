@@ -6,15 +6,16 @@ import { registerBlocks, toolbox, custom } from "./blocks";
 import { generateUserCode, generateMainJs } from "./codegen";
 import { buildMcaddon, validId } from "./exporter";
 import { PixelEditor, pixelsToPng, pixelsToDataUrl } from "./pixel";
+import { TEMPLATES } from "./templates";
 import {
   type KoboProject, type KoboElement, type ElementKind,
-  sampleProject, loadLocal, saveLocal, blankPixels, defaultProps, KIND_LABEL, fullId, uuid,
+  loadLocal, saveLocal, blankPixels, defaultProps, KIND_LABEL, fullId, uuid,
 } from "./project";
 
 Blockly.setLocale(Ja as unknown as Record<string, string>);
 registerBlocks();
 
-let project: KoboProject = loadLocal() ?? sampleProject();
+let project: KoboProject = loadLocal() ?? TEMPLATES[0].build();
 let selected = 0;
 
 // 自分で作ったものをブロックのメニューに出す
@@ -44,49 +45,9 @@ const ws = Blockly.inject("blockly", {
   move: { scrollbars: true, drag: true, wheel: true },
 });
 
-function sampleWorkspace(): object {
-  const ns = project.namespace;
-  const txt = (s: string) => ({ shadow: { type: "text", fields: { TEXT: s } } });
-  const numb = (n: number) => ({ shadow: { type: "math_number", fields: { NUM: n } } });
-  const chain = (blocks: object[]): object | undefined => {
-    if (!blocks.length) return undefined;
-    const [first, ...rest] = blocks as Record<string, unknown>[];
-    const next = chain(rest);
-    return next ? { ...first, next: { block: next } } : first;
-  };
-  const ev = (type: string, x: number, y: number, fields: object, body: object[]) => ({
-    type, x, y, fields, inputs: { DO: { block: chain(body) } },
-  });
-  return {
-    blocks: {
-      languageVersion: 0,
-      blocks: [
-        ev("ev_join", 30, 30, {}, [
-          { type: "act_title", inputs: { TEXT: txt("アドオン工房へようこそ！") } },
-          { type: "act_give", fields: { ID: `${ns}:ruby` }, inputs: { N: numb(3) } },
-          { type: "act_give", fields: { ID: `${ns}:ruby_block` }, inputs: { N: numb(2) } },
-        ]),
-        ev("ev_item_use", 30, 340, { ID: `${ns}:ruby` }, [
-          { type: "act_lightning" },
-          { type: "act_sound", fields: { ID: "random.levelup" } },
-          { type: "act_effect", fields: { ID: "speed", AMP: 2 }, inputs: { SEC: numb(10) } },
-        ]),
-        ev("ev_block_break", 560, 30, { ID: `${ns}:ruby_block` }, [
-          { type: "act_message", inputs: { TEXT: txt("ひのたまスライムがあらわれた！") } },
-          { type: "act_spawn", fields: { ID: `${ns}:fire_slime` }, inputs: { N: numb(3) } },
-        ]),
-        ev("ev_mob_die", 560, 340, { ID: `${ns}:fire_slime` }, [
-          { type: "act_particle", fields: { ID: "minecraft:heart_particle" } },
-          { type: "act_give", fields: { ID: `${ns}:ruby` }, inputs: { N: numb(1) } },
-        ]),
-      ],
-    },
-  };
-}
-
 function loadWorkspace() {
   ws.clear();
-  Blockly.serialization.workspaces.load(project.workspace ?? sampleWorkspace(), ws);
+  Blockly.serialization.workspaces.load(project.workspace ?? TEMPLATES[0].build().workspace!, ws);
 }
 
 let saveTimer = 0;
@@ -336,14 +297,60 @@ document.getElementById("btn-new")!.onclick = () => {
   });
 };
 
-function openProject(p: KoboProject) {
+/** ブロックが重ならないように、2列にきれいにならべる */
+function arrangeBlocks() {
+  const tops = ws.getTopBlocks(true) as Blockly.BlockSvg[];
+  const colY = [30, 30];
+  const colX = [30, 0];
+  const gap = 40;
+  // まず左の列の幅を決める
+  const left: Blockly.BlockSvg[] = [], right: Blockly.BlockSvg[] = [];
+  for (const b of tops) {
+    const h = b.getHeightWidth().height;
+    const col = colY[0] <= colY[1] ? 0 : 1;
+    (col === 0 ? left : right).push(b);
+    colY[col] += h + gap;
+  }
+  colX[1] = 30 + Math.max(0, ...left.map((b) => b.getHeightWidth().width)) + 80;
+  [left, right].forEach((list, col) => {
+    let y = 30;
+    for (const b of list) {
+      const xy = b.getRelativeToSurfaceXY();
+      b.moveBy(colX[col] - xy.x, y - xy.y);
+      y += b.getHeightWidth().height + gap;
+    }
+  });
+  // 左上から見えるようにする
+  ws.scroll(0, 0);
+}
+
+function openProject(p: KoboProject, arrange = false) {
   project = p;
   selected = 0;
   titleEl.value = p.title;
   loadWorkspace();
+  if (arrange) arrangeBlocks();
   saveLocal(project);
   renderParts();
 }
 
+// ---------------- テンプレート ----------------
+const tplDialog = document.getElementById("templates") as HTMLDialogElement;
+const tplList = document.getElementById("tpl-list")!;
+TEMPLATES.forEach((t) => {
+  const card = document.createElement("button");
+  card.className = "tpl";
+  card.innerHTML = `<span class="tpl-emoji">${t.emoji}</span><b>${t.name}</b><small>むずかしさ ${t.level}</small><p>${t.desc}</p>`;
+  card.onclick = () => {
+    if (!confirm(`「${t.name}」をひらきますか？\nいまの作品はとじられます（先に「ほぞん」しておくと安心）`)) return;
+    tplDialog.close();
+    document.querySelector<HTMLButtonElement>('.tab[data-tab="program"]')!.click(); // 先にプログラム画面にする（ならべるときに大きさを測るため）
+    openProject(t.build(), true);
+  };
+  tplList.appendChild(card);
+});
+document.getElementById("btn-templates")!.onclick = () => tplDialog.showModal();
+
 loadWorkspace();
+if (!loadLocal()?.workspace) arrangeBlocks();
 renderParts();

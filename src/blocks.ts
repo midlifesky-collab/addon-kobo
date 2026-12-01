@@ -3,7 +3,7 @@ import * as Blockly from "blockly";
 import { javascriptGenerator, Order } from "blockly/javascript";
 import {
   VANILLA_ITEMS, VANILLA_BLOCKS, VANILLA_MOBS, EFFECTS, SOUNDS, PARTICLES, WEATHERS, TIMES,
-  type Option,
+  TEAMS, GAMEMODES, type Option,
 } from "./catalog";
 
 // 自分で作ったアイテム・ブロック・モブを、メニューに出すための関数（main.tsが中身を入れる）
@@ -24,19 +24,20 @@ export const COLORS = {
   action: "#4C97FF",
   world: "#59C059",
   player: "#9966FF",
+  game: "#E0559B",
 };
 
 type Def = Record<string, unknown>;
 const defs: Record<string, Def> = {};
 
-function eventBlock(type: string, message: string, args: Def[]) {
+function eventBlock(type: string, message: string, args: Def[], colour = COLORS.event, tooltip = "このできごとが起きたら、中のブロックが動きます") {
   defs[type] = {
     message0: message,
     args0: args,
     message1: "%1",
     args1: [{ type: "input_statement", name: "DO" }],
-    colour: COLORS.event,
-    tooltip: "このできごとが起きたら、中のブロックが動きます",
+    colour,
+    tooltip,
   };
 }
 
@@ -44,8 +45,8 @@ function actionBlock(type: string, message: string, args: Def[], colour = COLORS
   defs[type] = { message0: message, args0: args, previousStatement: null, nextStatement: null, colour, tooltip };
 }
 
-function valueBlock(type: string, message: string, output: string, colour = COLORS.player) {
-  defs[type] = { message0: message, output, colour };
+function valueBlock(type: string, message: string, output: string, colour = COLORS.player, args: Def[] = []) {
+  defs[type] = { message0: message, args0: args, output, colour };
 }
 
 const dd = (name: string, options: unknown) => ({ type: "field_dropdown", name, options });
@@ -89,6 +90,56 @@ valueBlock("val_name", "プレイヤーの名前", "String");
 valueBlock("val_sneak", "しゃがんでいる？", "Boolean");
 valueBlock("val_height", "いまの高さ", "Number");
 valueBlock("val_count", "プレイヤーの人数", "Number");
+valueBlock("val_other_name", "あいての名前", "String");
+actionBlock("act_clear_inv", "持ち物をぜんぶけす", [], COLORS.player);
+actionBlock("act_heal", "体力を全回復", [], COLORS.player);
+actionBlock("act_gamemode", "ゲームモードを %1 にする", [dd("ID", GAMEMODES)], COLORS.player);
+actionBlock("act_knockback", "ふっとぶ 強さ %1", [num("N")], COLORS.player, "あいてがいるときは、あいてと反対の向きにふっとびます");
+actionBlock("act_give_random", "%1 か %2 か %3 をランダムに %4 こもらう", [dd("A", giveMenu), dd("B", giveMenu), dd("C", giveMenu), num("N")], COLORS.player);
+actionBlock("act_place_random", "%1 か %2 か %3 か %4 をランダムに置く  よこ %5 うえ %6 おく %7", [dd("A", blockMenu), dd("B", blockMenu), dd("C", blockMenu), dd("D", blockMenu), fnum("X", 0), fnum("Y", 0), fnum("Z", 0)], COLORS.world);
+actionBlock("act_floor", "足もとに %1 の床をつくる  広さ %2", [dd("ID", blockMenu), fnum("SIZE", 15, 3, 61)], COLORS.world, "ゲームのステージにちょうどいい、平らな床をつくります（上の空間もあけます）");
+actionBlock("act_actionbar", "画面の下に %1 を出す", [val("TEXT")]);
+
+// ---- ゲーム ----
+const fplace = (text: string) => ({ type: "field_input", name: "PLACE", text });
+const HIT = "じぶん＝こうげきされた人、あいて＝こうげきした人";
+eventBlock("ev_game_start", "ゲームがスタートしたとき", [], COLORS.game, "「ゲームスタート！」のブロックのあと、3・2・1のカウントダウンが終わると動きます");
+eventBlock("ev_game_end", "ゲームが終わったとき", [], COLORS.game);
+eventBlock("ev_time_up", "時間切れになったとき", [], COLORS.game);
+eventBlock("ev_player_hit", "プレイヤーがこうげきされたとき", [], COLORS.game, HIT);
+eventBlock("ev_player_die", "プレイヤーがやられたとき", [], COLORS.game, "じぶん＝やられた人、あいて＝たおした人");
+eventBlock("ev_shot_player", "弾がプレイヤーに当たったとき", [], COLORS.game, "じぶん＝当たった人、あいて＝うった人（雪玉・矢など）");
+eventBlock("ev_shot_block", "弾がブロックに当たったとき", [], COLORS.game, "じぶん＝うった人。場所は当たったブロック");
+eventBlock("ev_enter", "場所 %1 に着いたとき", [fplace("ゴール")], COLORS.game);
+eventBlock("ev_below", "場所 %1 より %2 ブロック下に落ちたとき", [fplace("ステージ"), fnum("N", 5, 1)], COLORS.game);
+eventBlock("ev_break_at", "場所 %1 のブロックをこわしたとき", [fplace("ワンブロック")], COLORS.game, "どんなブロックでも、その場所のブロックをこわしたら動きます");
+actionBlock("act_game_start", "ゲームスタート！（3・2・1）", [], COLORS.game);
+actionBlock("act_game_end", "ゲームおわり", [], COLORS.game);
+actionBlock("act_time_limit", "制限時間を %1 秒にする", [num("SEC")], COLORS.game, "画面の下にのこり時間が出て、0になると「時間切れになったとき」が動きます");
+actionBlock("act_each", "%1 のひとりひとりに %2 %3", [dd("TEAM", TEAMS), { type: "input_dummy" }, { type: "input_statement", name: "DO" }], COLORS.game, "中のブロックの「じぶん」が、ひとりずつ入れかわって動きます");
+actionBlock("act_split", "みんなを赤チームと青チームに分ける", [], COLORS.game);
+actionBlock("act_pick_oni", "ランダムに %1 人を鬼にする（ほかはにげる人）", [fnum("N", 1, 1, 20)], COLORS.game);
+actionBlock("act_set_team", "じぶんを %1 にする", [dd("TEAM", TEAMS.slice(1))], COLORS.game);
+actionBlock("act_point", "%1 のポイントを %2 ふやす", [dd("WHO", [["じぶん", "self"], ["あいて", "other"]]), num("N")], COLORS.game, "へらすときはマイナスの数にします");
+actionBlock("act_point_reset", "みんなのポイントを0にする", [], COLORS.game);
+actionBlock("act_ranking", "けっか発表（ランキング）", [], COLORS.game);
+actionBlock("act_set_place", "ここを場所 %1 にする  よこ %2 うえ %3 おく %4", [fplace("スタート"), fnum("X", 0), fnum("Y", 0), fnum("Z", 0)], COLORS.game, "場所はワールドに保存されて、ワープや「着いたとき」に使えます");
+actionBlock("act_warp", "場所 %1 へワープ", [fplace("スタート")], COLORS.game);
+valueBlock("val_running", "ゲーム中？", "Boolean", COLORS.game);
+valueBlock("val_time_left", "のこり時間", "Number", COLORS.game);
+valueBlock("val_point", "じぶんのポイント", "Number", COLORS.game);
+valueBlock("val_is_team", "じぶんは %1？", "Boolean", COLORS.game, [dd("TEAM", TEAMS.slice(1))]);
+valueBlock("val_team_count", "%1 の人数", "Number", COLORS.game, [dd("TEAM", TEAMS)]);
+valueBlock("val_has_place", "場所 %1 がある？", "Boolean", COLORS.game, [fplace("スタート")]);
+
+// 日本語の変数名・マイブロック名を、そのままJavaScriptの名前として使う（JavaScriptは日本語の名前もOK）
+// （Blocklyの内部の関数を置きかえるので、型チェックを通すために any を使う）
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const namesProto = Blockly.Names.prototype as any;
+const originalSafeName = namesProto.safeName;
+namesProto.safeName = function (name: string) {
+  return /^[\p{L}_$][\p{L}\p{N}_$]*$/u.test(name) ? name : originalSafeName.call(this, name);
+};
 
 export function registerBlocks() {
   for (const [type, def] of Object.entries(defs)) {
@@ -160,6 +211,53 @@ function registerGenerators() {
   g.forBlock["val_sneak"] = () => ["kobo.sneaking()", Order.FUNCTION_CALL];
   g.forBlock["val_height"] = () => ["kobo.height()", Order.FUNCTION_CALL];
   g.forBlock["val_count"] = () => ["kobo.playerCount()", Order.FUNCTION_CALL];
+  g.forBlock["val_other_name"] = () => ["kobo.otherName()", Order.FUNCTION_CALL];
+  g.forBlock["act_clear_inv"] = () => `kobo.clearInventory();\n`;
+  g.forBlock["act_heal"] = () => `kobo.heal();\n`;
+  g.forBlock["act_gamemode"] = (b) => `kobo.gamemode(${id(b)});\n`;
+  g.forBlock["act_knockback"] = (b) => `kobo.knockback(${v(b, "N", "2")});\n`;
+  const ids = (b: Blockly.Block, names: string[]) => `[${names.map((n) => q(b.getFieldValue(n))).join(", ")}]`;
+  const xyz = (b: Blockly.Block) => ["X", "Y", "Z"].map((n) => Number(b.getFieldValue(n))).join(", ");
+  g.forBlock["act_give_random"] = (b) => `kobo.giveRandom(${ids(b, ["A", "B", "C"])}, ${v(b, "N", "1")});\n`;
+  g.forBlock["act_place_random"] = (b) => `kobo.placeRandom(${ids(b, ["A", "B", "C", "D"])}, ${xyz(b)});\n`;
+  g.forBlock["act_floor"] = (b) => `kobo.floor(${id(b)}, ${Number(b.getFieldValue("SIZE"))});\n`;
+  g.forBlock["act_actionbar"] = (b) => `kobo.actionbar(${v(b, "TEXT", "''")});\n`;
+
+  // ゲーム
+  const place = (b: Blockly.Block) => q(String(b.getFieldValue("PLACE")));
+  const team = (b: Blockly.Block) => q(b.getFieldValue("TEAM"));
+  g.forBlock["ev_game_start"] = (b) => `kobo.on("start", () => {\n${body(b)}});\n\n`;
+  g.forBlock["ev_game_end"] = (b) => `kobo.on("end", () => {\n${body(b)}});\n\n`;
+  g.forBlock["ev_time_up"] = (b) => `kobo.on("timeup", () => {\n${body(b)}});\n\n`;
+  g.forBlock["ev_player_hit"] = (b) =>
+    `world.afterEvents.entityHitEntity.subscribe((ev) => {\n  if (!isPlayer(ev.hitEntity)) return;\n  setCtx(ev.hitEntity, undefined, undefined, isPlayer(ev.damagingEntity) ? ev.damagingEntity : undefined);\n${body(b)}});\n\n`;
+  g.forBlock["ev_player_die"] = (b) =>
+    `world.afterEvents.entityDie.subscribe((ev) => {\n  if (!isPlayer(ev.deadEntity)) return;\n  const by = ev.damageSource.damagingEntity;\n  setCtx(ev.deadEntity, undefined, undefined, isPlayer(by) ? by : undefined);\n${body(b)}});\n\n`;
+  g.forBlock["ev_shot_player"] = (b) =>
+    `world.afterEvents.projectileHitEntity.subscribe((ev) => {\n  const hit = ev.getEntityHit()?.entity;\n  if (!isPlayer(hit)) return;\n  setCtx(hit, ev.dimension, undefined, isPlayer(ev.source) ? ev.source : undefined);\n${body(b)}});\n\n`;
+  g.forBlock["ev_shot_block"] = (b) =>
+    `world.afterEvents.projectileHitBlock.subscribe((ev) => {\n  if (!isPlayer(ev.source)) return;\n  setCtx(ev.source, ev.dimension, ev.getBlockHit().block.location);\n${body(b)}});\n\n`;
+  g.forBlock["ev_enter"] = (b) => `kobo.onEnter(${place(b)}, () => {\n${body(b)}});\n\n`;
+  g.forBlock["ev_below"] = (b) => `kobo.onBelow(${place(b)}, ${Number(b.getFieldValue("N"))}, () => {\n${body(b)}});\n\n`;
+  g.forBlock["ev_break_at"] = (b) => `kobo.onBreakAt(${place(b)}, () => {\n${body(b)}});\n\n`;
+  g.forBlock["act_game_start"] = () => `kobo.startGame();\n`;
+  g.forBlock["act_game_end"] = () => `kobo.endGame();\n`;
+  g.forBlock["act_time_limit"] = (b) => `kobo.timeLimit(${v(b, "SEC", "60")});\n`;
+  g.forBlock["act_each"] = (b) => `kobo.each(${team(b)}, () => {\n${body(b)}});\n`;
+  g.forBlock["act_split"] = () => `kobo.splitTeams();\n`;
+  g.forBlock["act_pick_oni"] = (b) => `kobo.pickOni(${Number(b.getFieldValue("N"))});\n`;
+  g.forBlock["act_set_team"] = (b) => `kobo.setTeam(${team(b)});\n`;
+  g.forBlock["act_point"] = (b) => `kobo.addPoint(${q(b.getFieldValue("WHO"))}, ${v(b, "N", "1")});\n`;
+  g.forBlock["act_point_reset"] = () => `kobo.resetPoints();\n`;
+  g.forBlock["act_ranking"] = () => `kobo.ranking();\n`;
+  g.forBlock["act_set_place"] = (b) => `kobo.setPlace(${place(b)}, ${xyz(b)});\n`;
+  g.forBlock["act_warp"] = (b) => `kobo.warp(${place(b)});\n`;
+  g.forBlock["val_running"] = () => ["kobo.running()", Order.FUNCTION_CALL];
+  g.forBlock["val_time_left"] = () => ["kobo.timeLeft()", Order.FUNCTION_CALL];
+  g.forBlock["val_point"] = () => ["kobo.point()", Order.FUNCTION_CALL];
+  g.forBlock["val_is_team"] = (b) => [`kobo.isTeam(${team(b)})`, Order.FUNCTION_CALL];
+  g.forBlock["val_team_count"] = (b) => [`kobo.teamCount(${team(b)})`, Order.FUNCTION_CALL];
+  g.forBlock["val_has_place"] = (b) => [`kobo.hasPlace(${place(b)})`, Order.FUNCTION_CALL];
 }
 
 export const EVENT_TYPES = Object.keys(defs).filter((k) => k.startsWith("ev_"));
@@ -174,7 +272,7 @@ export const toolbox = {
   contents: [
     {
       kind: "category", name: "できごと", colour: COLORS.event,
-      contents: EVENT_TYPES.map((x) => b(x)),
+      contents: EVENT_TYPES.filter((x) => defs[x].colour === COLORS.event).map((x) => b(x)),
     },
     {
       kind: "category", name: "うごき", colour: COLORS.action,
@@ -184,6 +282,7 @@ export const toolbox = {
         b("act_title", { TEXT: t("レベルアップ！") }),
         b("act_sound"),
         b("act_particle"),
+        b("act_actionbar", { TEXT: t("がんばれ！") }),
         b("act_wait", { SEC: n(1) }),
       ],
     },
@@ -194,7 +293,9 @@ export const toolbox = {
         b("act_lightning"),
         b("act_spawn", { N: n(1) }),
         b("act_place"),
+        b("act_place_random"),
         b("act_room"),
+        b("act_floor"),
         b("act_weather"),
         b("act_time"),
         b("act_command"),
@@ -205,11 +306,55 @@ export const toolbox = {
       contents: [
         b("act_give", { N: n(1) }),
         b("act_effect", { SEC: n(10) }),
+        b("act_give_random", { N: n(1) }),
         b("act_jump", { N: n(5) }),
+        b("act_knockback", { N: n(2) }),
+        b("act_heal"),
+        b("act_clear_inv"),
+        b("act_gamemode"),
         b("val_name"),
+        b("val_other_name"),
         b("val_sneak"),
         b("val_height"),
         b("val_count"),
+      ],
+    },
+    {
+      kind: "category", name: "ゲーム", colour: COLORS.game,
+      contents: [
+        { kind: "label", text: "ゲームの流れ" },
+        b("act_game_start"),
+        b("act_time_limit", { SEC: n(60) }),
+        b("act_game_end"),
+        b("ev_game_start"),
+        b("ev_time_up"),
+        b("ev_game_end"),
+        b("val_running"),
+        b("val_time_left"),
+        { kind: "label", text: "みんな・チーム" },
+        b("act_each"),
+        b("act_split"),
+        b("act_pick_oni"),
+        b("act_set_team"),
+        b("val_is_team"),
+        b("val_team_count"),
+        { kind: "label", text: "ポイント" },
+        b("act_point", { N: n(1) }),
+        b("act_point_reset"),
+        b("act_ranking"),
+        b("val_point"),
+        { kind: "label", text: "場所" },
+        b("act_set_place"),
+        b("act_warp"),
+        b("ev_enter"),
+        b("ev_below"),
+        b("ev_break_at"),
+        b("val_has_place"),
+        { kind: "label", text: "バトル" },
+        b("ev_player_hit"),
+        b("ev_player_die"),
+        b("ev_shot_player"),
+        b("ev_shot_block"),
       ],
     },
     {

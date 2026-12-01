@@ -29,6 +29,15 @@ export const VANILLA_BLOCKS: Option[] = [
   ["金ブロック", "minecraft:gold_block"],
   ["TNT", "minecraft:tnt"],
   ["グロウストーン", "minecraft:glowstone"],
+  ["オークの原木", "minecraft:oak_log"],
+  ["砂", "minecraft:sand"],
+  ["石炭鉱石", "minecraft:coal_ore"],
+  ["鉄鉱石", "minecraft:iron_ore"],
+  ["金鉱石", "minecraft:gold_ore"],
+  ["ダイヤモンド鉱石", "minecraft:diamond_ore"],
+  ["黒曜石", "minecraft:obsidian"],
+  ["赤い羊毛", "minecraft:red_wool"],
+  ["青い羊毛", "minecraft:blue_wool"],
   ["水", "minecraft:water"],
   ["溶岩", "minecraft:lava"],
   ["空気（けす）", "minecraft:air"],
@@ -60,6 +69,7 @@ export const EFFECTS: Option[] = [
   ["力が強くなる", "strength"],
   ["火に強くなる", "fire_resistance"],
   ["ほるのがはやい", "haste"],
+  ["ダメージを受けない", "resistance"],
 ];
 
 export const SOUNDS: Option[] = [
@@ -85,6 +95,20 @@ export const WEATHERS: Option[] = [
   ["はれ", "clear"],
   ["雨", "rain"],
   ["かみなり", "thunder"],
+];
+
+export const TEAMS: Option[] = [
+  ["みんな", "all"],
+  ["赤チーム", "red"],
+  ["青チーム", "blue"],
+  ["鬼", "oni"],
+  ["にげる人", "runner"],
+];
+
+export const GAMEMODES: Option[] = [
+  ["アドベンチャー（こわせない）", "adventure"],
+  ["サバイバル", "survival"],
+  ["クリエイティブ", "creative"],
 ];
 
 export const TIMES: Option[] = [

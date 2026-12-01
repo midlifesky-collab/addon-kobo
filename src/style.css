@@ -98,6 +98,16 @@ dialog li { margin-bottom: 8px; line-height: 1.6; }
 .note { color: var(--sub); font-size: 13px; }
 dialog form { text-align: right; }
 
+/* テンプレート */
+.tpl-dialog { max-width: 760px; width: calc(100% - 32px); }
+.tpl-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin: 14px 0; }
+.tpl { text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 14px; border: 2px solid var(--line); border-radius: var(--radius); background: #fff; }
+.tpl:hover { border-color: var(--brand); background: #fffaf4; }
+.tpl-emoji { font-size: 30px; }
+.tpl b { font-size: 16px; }
+.tpl small { color: var(--brand-dark); font-weight: 700; }
+.tpl p { margin: 4px 0 0; color: var(--sub); font-size: 13px; line-height: 1.5; }
+
 @media (max-width: 760px) {
   .title { width: 120px; }
   .top button.ghost { padding: 8px 6px; font-size: 13px; }

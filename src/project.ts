@@ -65,7 +65,7 @@ export const KIND_LABEL: Record<ElementKind, string> = {
 };
 
 // ---- お手本の絵（文字で描いて、色に変換） ----
-function drawFromRows(rows: string[], colors: Record<string, string>): string[] {
+export function drawFromRows(rows: string[], colors: Record<string, string>): string[] {
   const px = blankPixels();
   rows.forEach((row, y) => {
     [...row].forEach((ch, x) => {

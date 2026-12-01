@@ -11,6 +11,7 @@
       <div class="logo">🧱 アドオン工房 <span class="beta">試作</span></div>
       <input id="title" class="title" maxlength="30" aria-label="作品の名前" />
       <div class="spacer"></div>
+      <button id="btn-templates" class="ghost">📚 テンプレート</button>
       <button id="btn-new" class="ghost">🆕 あたらしく</button>
       <button id="btn-open" class="ghost">📂 ひらく</button>
       <button id="btn-save" class="ghost">💾 ほぞん</button>
@@ -48,6 +49,13 @@
         <div id="part-editor" class="part-editor"></div>
       </section>
     </main>
+
+    <dialog id="templates" class="tpl-dialog">
+      <h2>📚 ゲームのテンプレート</h2>
+      <p class="note">えらぶと、ブロックと素材がセットで入ります。まずは遊んでみて、それから改造しよう！</p>
+      <div id="tpl-list" class="tpl-list"></div>
+      <form method="dialog"><button class="ghost">とじる</button></form>
+    </dialog>
 
     <dialog id="done">
       <h2>🎉 アドオンができました！</h2>
