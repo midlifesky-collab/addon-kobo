@@ -17,6 +17,7 @@ Blockly.setLocale(Ja as unknown as Record<string, string>);
 Blockly.Msg["PROCEDURES_DEFNORETURN_TITLE"] = "マイブロック";
 Blockly.Msg["PROCEDURES_DEFRETURN_TITLE"] = "マイブロック";
 Blockly.Msg["PROCEDURES_DEFNORETURN_PROCEDURE"] = "なにかする";
+Blockly.Msg["PROCEDURES_DEFNORETURN_COMMENT"] = ""; // 自動で入る「この関数の説明…」をつけない
 registerBlocks();
 
 let project: KoboProject = loadLocal() ?? TEMPLATES[0].build();

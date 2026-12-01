@@ -40,7 +40,16 @@ const here = (dx = 0, dy = 0, dz = 0) => ({
 
 // ----- ゲームのしくみ -----
 const game = { running: false, timeLeft: 0, timer: undefined };
-const handlers = { start: [], end: [], timeup: [] };
+const handlers = { start: [], end: [], timeup: [], turn: [], roundEnd: [] };
+const landHandlers = {}; // マスの色 → 関数
+const turn = { name: undefined, round: 0, waiting: false };
+const SQUARE_BLOCK = { start: "minecraft:white_concrete", blue: "minecraft:blue_concrete", red: "minecraft:red_concrete", green: "minecraft:lime_concrete", star: "minecraft:gold_block" };
+function board() { try { return JSON.parse(world.getDynamicProperty("kobo_board") ?? "null"); } catch { return null; } }
+function saveBoard(b) { world.setDynamicProperty("kobo_board", JSON.stringify(b)); }
+function paintSquare(sq) {
+  tryDo("square", () => overworld().runCommand(\`fill \${sq.x - 1} \${sq.y - 1} \${sq.z - 1} \${sq.x + 1} \${sq.y - 1} \${sq.z + 1} \${SQUARE_BLOCK[sq.color]}\`));
+}
+function standOn(p, sq) { p.teleport({ x: sq.x + 0.5, y: sq.y, z: sq.z + 0.5 }, { dimension: overworld() }); }
 const enterWatch = [];  // [場所名, 関数, 中にいる人]
 const belowWatch = [];  // [場所名, 何ブロック下, 関数, 下にいる人]
 const placeBreak = [];  // [場所名, 関数]
@@ -432,6 +441,119 @@ const kobo = {
     if (!at || !ctx.loc) return 0;
     return Math.round(Math.hypot(ctx.loc.x - at.x - 0.5, ctx.loc.z - at.z - 0.5));
   },
+  // --- すごろく ---
+  buildBoard(side) {
+    tryDo("board", () => {
+      const n = Math.max(3, Math.round(Number(side))), S = 3, o = here(0, 0, 0), max = (n - 1) * S;
+      const cells = [];
+      for (let k = 0; k < n - 1; k++) cells.push([k, 0]);
+      for (let k = 0; k < n - 1; k++) cells.push([n - 1, k]);
+      for (let k = 0; k < n - 1; k++) cells.push([n - 1 - k, n - 1]);
+      for (let k = 0; k < n - 1; k++) cells.push([0, n - 1 - k]);
+      const PATTERN = ["blue", "blue", "red", "blue", "green", "blue", "red", "blue"];
+      const squares = cells.map(([cx, cz], i) => ({
+        x: o.x + cx * S, y: o.y, z: o.z + cz * S,
+        color: i === 0 ? "start" : i === Math.floor(cells.length / 2) ? "star" : PATTERN[i % PATTERN.length],
+      }));
+      const d = overworld();
+      d.runCommand(\`fill \${o.x - 2} \${o.y} \${o.z - 2} \${o.x + max + 2} \${o.y + 6} \${o.z + max + 2} air\`);
+      d.runCommand(\`fill \${o.x - 2} \${o.y - 1} \${o.z - 2} \${o.x + max + 2} \${o.y - 1} \${o.z + max + 2} grass_block\`);
+      squares.forEach(paintSquare);
+      saveBoard({ squares });
+      // まん中を「ボードのまん中」という場所にする（ミニゲームなどに使える）
+      const pl = places();
+      pl["ボードのまん中"] = { x: o.x + Math.floor(max / 2), y: o.y, z: o.z + Math.floor(max / 2) };
+      world.setDynamicProperty("kobo_places", JSON.stringify(pl));
+    });
+  },
+  goSquare(n) {
+    tryDo("goSquare", () => {
+      const b = board(), p = ctx.player;
+      if (!b || !p) return;
+      const i = ((Math.round(Number(n)) % b.squares.length) + b.squares.length) % b.squares.length;
+      p.setDynamicProperty("kobo_v_マス", i);
+      standOn(p, b.squares[i]);
+    });
+  },
+  move(n) {
+    const b = board(), p = ctx.player, saved = ctx;
+    if (!b || !p) return;
+    const steps = Math.max(0, Math.round(Number(n)));
+    let i = kobo.getVar("マス", p);
+    for (let k = 1; k <= steps; k++) {
+      system.runTimeout(() => {
+        i = (i + 1) % b.squares.length;
+        tryDo("move", () => { p.setDynamicProperty("kobo_v_マス", i); standOn(p, b.squares[i]); p.playSound("random.click"); });
+        if (k === steps) {
+          const color = board()?.squares[i]?.color;
+          system.runTimeout(() => { for (const fn of landHandlers[color] ?? []) { ctx = saved; setCtx(p); tryDo("land", fn); } }, 10);
+        }
+      }, k * 8);
+    }
+  },
+  onLand(color, fn) { (landHandlers[color] ??= []).push(fn); },
+  moveStar() {
+    tryDo("moveStar", () => {
+      const b = board();
+      if (!b) return;
+      const old = b.squares.find((s) => s.color === "star");
+      const blues = b.squares.filter((s) => s.color === "blue");
+      if (!blues.length) return;
+      const next = pick(blues);
+      if (old) { old.color = "blue"; paintSquare(old); }
+      next.color = "star";
+      paintSquare(next);
+      saveBoard(b);
+      world.sendMessage("スターが べつのマスに うつった！");
+    });
+  },
+  // --- じゅんばん（ターン） ---
+  startTurns() { turn.name = undefined; turn.round = 1; turn.waiting = false; kobo.nextTurn(); },
+  nextTurn() {
+    if (!game.running) return;
+    const ps = world.getAllPlayers().sort((a, b) => (a.name < b.name ? -1 : 1));
+    if (!ps.length) return;
+    let i = ps.findIndex((p) => p.name === turn.name);
+    if (turn.waiting) { turn.waiting = false; i = -1; }
+    else if (turn.name !== undefined && i + 1 >= ps.length) {
+      turn.round++;
+      if (handlers.roundEnd.length) { turn.waiting = true; fire("roundEnd"); return; }
+      i = -1;
+    }
+    const p = ps[(i + 1) % ps.length];
+    turn.name = p.name;
+    for (const fn of handlers.turn) { setCtx(p); tryDo("turn", fn); }
+  },
+  round() { return turn.round; },
+  // --- ボタンメニュー（@minecraft/server-ui を使う） ---
+  menu(title, buttons, fns, tries = 0) {
+    const p = ctx.player, saved = ctx;
+    if (!p) return;
+    const f = new ActionFormData().title(String(title));
+    buttons.forEach((b) => f.button(String(b)));
+    f.show(p).then((r) => {
+      if (r.canceled) {
+        // とじられたら、少しまってもう一度出す
+        if (tries < 10) system.runTimeout(() => { ctx = saved; kobo.menu(title, buttons, fns, tries + 1); }, 20);
+        return;
+      }
+      ctx = saved;
+      tryDo("menu", fns[r.selection] ?? (() => {}));
+    }).catch((e) => console.warn("[アドオン工房] menu: " + e));
+  },
+  ask(text, yes, no) {
+    const p = ctx.player, saved = ctx;
+    if (!p) return;
+    new ActionFormData().title("しつもん").body(String(text)).button("はい").button("いいえ")
+      .show(p).then((r) => { ctx = saved; tryDo("ask", !r.canceled && r.selection === 0 ? yes : no); })
+      .catch((e) => console.warn("[アドオン工房] ask: " + e));
+  },
+  placeAt(name, id, x, y, z) {
+    tryDo("placeAt", () => {
+      const at = places()[name];
+      if (at) overworld().getBlock({ x: at.x + Math.round(Number(x)), y: at.y + Math.round(Number(y)), z: at.z + Math.round(Number(z)) })?.setType(id);
+    });
+  },
   // --- 場所 ---
   setPlace(name, dx, dy, dz) {
     tryDo("setPlace", () => {
@@ -488,6 +610,11 @@ export function generateUserCode(ws: Blockly.Workspace): string {
   return g.finish(code).trim() + "\n";
 }
 
+export const UI_IMPORT = `import { ActionFormData } from "@minecraft/server-ui";\n`;
+
+/** ボタンメニューを使うときだけ、@minecraft/server-ui を読みこむ */
 export function generateMainJs(ws: Blockly.Workspace): string {
-  return PRELUDE + generateUserCode(ws);
+  const user = generateUserCode(ws);
+  const usesUi = /kobo\.(menu|ask)\(/.test(user);
+  return (usesUi ? UI_IMPORT : "") + PRELUDE + user;
 }

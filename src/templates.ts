@@ -883,6 +883,139 @@ function basketball(): KoboProject {
   ], ws);
 }
 
+
+// ---- 11. すごろくパーティ ----
+function sugorokuParty(): KoboProject {
+  const DICE = "v_dice", R = "v_r2", MINI = "v_mini";
+  const ROUNDS = 5;
+  const coin = (n: number): B => blk("act_var_add", { WHO: "self", NAME: "コイン" }, { N: numb(n) });
+  const thenNext = (sec = 1.5): B => withBody(blk("act_wait", undefined, { SEC: numb(sec) }), [blk("act_next_turn")]);
+  const bool = (v: boolean): B => blk("logic_boolean", { BOOL: v ? "TRUE" : "FALSE" });
+  const ws = workspace([
+    joinWithFlag("スタートの旗を使うと、すごろく盤ができてパーティが始まるよ（2〜4人がおすすめ）"),
+    ev("ev_item_use", 0, 0, { ID: FLAG }, [
+      ifBlock([[not(running()), [
+        blk("act_board", { SIDE: 8 }),
+        blk("act_floor_at", { PLACE: "ボードのまん中", ID: "minecraft:white_concrete", SIZE: 11 }),
+        blk("act_game_start"),
+      ]]]),
+    ], "旗を使った場所を角にして、1周28マスのすごろく盤をつくります。まん中はミニゲームの広場"),
+    ev("ev_game_start", 0, 0, undefined, [
+      blk("act_point_reset"),
+      each("all", [
+        ...prepare(),
+        blk("act_var_set", { WHO: "self", NAME: "コイン" }, { N: numb(10) }),
+        blk("act_var_set", { WHO: "self", NAME: "スター" }, { N: numb(0) }),
+        blk("act_go_square", undefined, { N: numb(0) }),
+      ]),
+      msg(`サイコロでマスを進もう。青＋3コイン、赤－3コイン、緑はハプニング。金色のスターマスで10コイン出すとスターがもらえる。${ROUNDS}ラウンドでスターがいちばん多い人の勝ち！`),
+      withBody(blk("act_wait", undefined, { SEC: numb(3) }), [blk("act_start_turns")]),
+    ], "コイン10まいでスタート"),
+
+    procDef("コインを見せる", 0, 0, [
+      blk("act_actionbar", undefined, { TEXT: { block: join(text("コイン "), pvar("コイン"), text("    スター "), pvar("スター")) } }),
+    ]),
+    procDef("サイコロメニュー", 0, 0, [
+      procCall("コインを見せる"),
+      {
+        type: "act_menu",
+        fields: { B1: "サイコロをふる", B2: "コインとスターを見る", B3: "パスする" },
+        inputs: {
+          TITLE: { block: join(text("ラウンド "), blk("val_round"), text(` / ${ROUNDS}  あなたのばん`)) },
+          DO1: { block: chain([
+            setVarTo(DICE, randomInt(1, 6)),
+            each("all", [titleB(join(text("サイコロ "), getVar(DICE)))]),
+            blk("act_sound", { ID: "random.levelup" }),
+            withBody(blk("act_wait", undefined, { SEC: numb(1) }), [blk("act_move", undefined, { N: { block: getVar(DICE) } })]),
+          ]) },
+          DO2: { block: chain([
+            say("いまのコインとスターは、画面の下を見てね"),
+            procCall("サイコロメニュー"),
+          ]) },
+          DO3: { block: chain([msgB(join(blk("val_name"), text(" はパスした"))), blk("act_next_turn")]) },
+        },
+      },
+    ], "ボタンメニュー：3つのボタンで、おしたボタンの中のブロックが動きます"),
+    ev("ev_turn", 0, 0, undefined, [
+      msgB(join(blk("val_name"), text(" のばん！"))),
+      title("あなたのばん！"),
+      procCall("サイコロメニュー"),
+    ]),
+
+    ev("ev_land", 0, 0, { COLOR: "blue" }, [coin(3), title("+3 コイン"), blk("act_sound", { ID: "random.orb" }), procCall("コインを見せる"), thenNext()]),
+    ev("ev_land", 0, 0, { COLOR: "red" }, [
+      coin(-3),
+      ifBlock([[compare("LT", pvar("コイン"), num(0)), [blk("act_var_set", { WHO: "self", NAME: "コイン" }, { N: numb(0) })]]]),
+      title("-3 コイン…"), procCall("コインを見せる"), thenNext(),
+    ]),
+    ev("ev_land", 0, 0, { COLOR: "green" }, [
+      setVarTo(R, randomInt(1, 3)),
+      ifBlock([
+        [compare("EQ", getVar(R), num(1)), [title("ラッキー！ +10コイン"), coin(10)]],
+        [compare("EQ", getVar(R), num(2)), [title("どこかへワープ！"), blk("act_go_square", undefined, { N: { block: randomInt(1, 27) } })]],
+      ], [title("スタートにもどる…"), blk("act_go_square", undefined, { N: numb(0) })]),
+      procCall("コインを見せる"),
+      thenNext(2),
+    ], "ハプニング：3つのうち、どれかがランダムで起きる"),
+    ev("ev_land", 0, 0, { COLOR: "star" }, [
+      {
+        type: "act_ask",
+        inputs: {
+          TEXT: { block: text("10コインでスターを買う？") },
+          YES: { block: chain([
+            ifBlock([[compare("GT", pvar("コイン"), num(9)), [
+              coin(-10),
+              blk("act_var_add", { WHO: "self", NAME: "スター" }, { N: numb(1) }),
+              blk("act_point", { WHO: "self" }, { N: numb(1) }),
+              each("all", [titleB(text("スターゲット！"))]),
+              msgB(join(blk("val_name"), text(" がスターをゲット！"))),
+              blk("act_move_star"),
+            ]]], [say("コインがたりない…")]),
+            procCall("コインを見せる"),
+            thenNext(2),
+          ]) },
+          NO: { block: chain([thenNext(1)]) },
+        },
+      },
+    ], "しつもん：はい・いいえ のボタンが出ます"),
+    ev("ev_land", 0, 0, { COLOR: "start" }, [coin(5), title("スタートボーナス +5コイン"), procCall("コインを見せる"), thenNext()]),
+
+    ev("ev_round_end", 0, 0, undefined, [
+      ifBlock([[compare("GT", blk("val_round"), num(ROUNDS)), [
+        msg(`${ROUNDS}ラウンド終了！ スターの数で結果発表！`),
+        blk("act_ranking"),
+        blk("act_game_end"),
+      ]]], [
+        setVarTo(MINI, bool(false)),
+        msg("ミニゲーム！ まん中の広場にダイヤモンドブロックが出るよ。最初にふんだ人が +5コイン！"),
+        each("all", [blk("act_warp", { PLACE: "ボードのまん中" })]),
+        withBody(blk("act_wait", undefined, { SEC: numb(3) }), [
+          blk("act_place_at", { PLACE: "ボードのまん中", ID: "minecraft:diamond_block" }, {
+            X: { block: randomInt(-4, 4) }, Y: numb(-1), Z: { block: randomInt(-4, 4) },
+          }),
+          setVarTo(MINI, bool(true)),
+          each("all", [titleB(text("さがせ！"))]),
+        ]),
+      ]),
+    ], "みんなのばんが終わるたびにミニゲーム。最後のラウンドが終わったら結果発表"),
+    ev("ev_step_on", 0, 0, { ID: "minecraft:diamond_block" }, [
+      ifBlock([[getVar(MINI), [
+        setVarTo(MINI, bool(false)),
+        coin(5),
+        blk("act_place", { ID: "minecraft:white_concrete", X: 0, Y: -1, Z: 0 }),
+        each("all", [titleB(join(blk("val_name"), text(" の勝ち！")))]),
+        msgB(join(blk("val_name"), text(" がミニゲームで +5コイン！"))),
+        withBody(blk("act_wait", undefined, { SEC: numb(2) }), [
+          each("all", [blk("act_go_square", undefined, { N: { block: pvar("マス") } })]),
+          blk("act_next_turn"),
+        ]),
+      ]]]),
+    ], "ミニゲームのあとは、みんな自分のマスにもどって次のラウンドへ"),
+    resetAfterGame(),
+  ], [{ name: "サイコロ", id: DICE }, { name: "ハプニング", id: R }, { name: "ミニゲーム中", id: MINI }]);
+  return newProject("すごろくパーティ", [flagItem()], ws);
+}
+
 export interface Template {
   id: string;
   name: string;
@@ -903,4 +1036,5 @@ export const TEMPLATES: Template[] = [
   { id: "paint", name: "ぬりバトル", emoji: "🎨", level: "★★★", desc: "雪玉を投げて床をチームの色にぬる。時間切れでマスの数が多いチームの勝ち", build: paintBattle },
   { id: "homerun", name: "ホームラン競争", emoji: "⚾", level: "★★★", desc: "ピッチャーが投げる10球を打ち返す。飛んだきょりでヒット・ホームラン", build: homeRun },
   { id: "basket", name: "バスケ", emoji: "🏀", level: "★★", desc: "ボールを投げてリングに入れるシュート対決。投げたボールは手もとにもどる", build: basketball },
+  { id: "party", name: "すごろくパーティ", emoji: "🎲", level: "★★★★", desc: "サイコロでマスを進んでコインとスターを集める。ラウンドごとにミニゲーム。ボタンメニューの使い方もわかる", build: sugorokuParty },
 ];

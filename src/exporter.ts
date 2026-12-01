@@ -257,6 +257,8 @@ export function buildAddonFiles(p: KoboProject, mainJs: string): Record<string, 
     ],
     dependencies: [
       { module_name: "@minecraft/server", version: SCRIPT_API },
+      // ボタンメニューを使うときだけ必要
+      ...(mainJs.includes("@minecraft/server-ui") ? [{ module_name: "@minecraft/server-ui", version: SCRIPT_API }] : []),
       { uuid: p.uuids.rp, version: ver },
     ],
   });

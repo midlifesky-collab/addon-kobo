@@ -159,6 +159,36 @@ eventBlock("ev_mob_land", "%1 が地面に落ちたとき", [dd("ID", mobMenu)],
 actionBlock("act_remove_this", "このモブを消す", [], COLORS.world, "「モブが〜したとき」の中で使います");
 valueBlock("val_distance", "場所 %1 からのきょり", "Number", COLORS.game, [fplace("ホーム")]);
 valueBlock("val_has_owner", "じぶんがいる？", "Boolean", COLORS.game);
+// ---- 第5弾：すごろく・ターン・メニュー ----
+const SQUARES: Option[] = [["青", "blue"], ["赤", "red"], ["緑（ハプニング）", "green"], ["スター", "star"], ["スタート", "start"]];
+actionBlock("act_board", "ここに すごろく盤をつくる  1辺 %1 マス", [fnum("SIDE", 8, 3, 15)], COLORS.game, "ぐるっと1周のすごろく盤をつくります（青・赤・緑・スター・スタートのマス）。まん中は「ボードのまん中」という場所になります");
+actionBlock("act_move", "すごろくで %1 マスすすむ", [num("N")], COLORS.game, "1マスずつ進んで、止まったマスの「〇〇マスに止まったとき」が動きます");
+actionBlock("act_go_square", "すごろくの %1 番のマスへワープ", [num("N")], COLORS.game, "スタートは0番。ワープしたときは「止まったとき」は動きません");
+eventBlock("ev_land", "%1 マスに止まったとき", [dd("COLOR", SQUARES)], COLORS.game, "じぶん＝止まった人");
+actionBlock("act_move_star", "スターを べつのマスにうつす", [], COLORS.game);
+actionBlock("act_start_turns", "じゅんばんを はじめる", [], COLORS.game, "名前のじゅんに、ひとりずつ「じぶんのばんになったとき」が動きます");
+actionBlock("act_next_turn", "つぎの人のばんにする", [], COLORS.game, "みんなのばんが終わったら、先に「みんなのばんが終わったとき」が動きます");
+eventBlock("ev_turn", "じぶんのばんになったとき", [], COLORS.game);
+eventBlock("ev_round_end", "みんなのばんが終わったとき", [], COLORS.game, "ミニゲームなどをして、最後に「つぎの人のばんにする」を使うと、次のラウンドが始まります");
+valueBlock("val_round", "ラウンド", "Number", COLORS.game);
+const ftext = (name: string, text: string) => ({ type: "field_input", name, text });
+defs["act_menu"] = {
+  message0: "ボタンメニュー %1", args0: [val("TITLE")],
+  message1: "ボタン1 %1 %2", args1: [ftext("B1", "サイコロをふる"), { type: "input_statement", name: "DO1" }],
+  message2: "ボタン2 %1 %2", args2: [ftext("B2", "コインを見る"), { type: "input_statement", name: "DO2" }],
+  message3: "ボタン3 %1 %2", args3: [ftext("B3", "パス"), { type: "input_statement", name: "DO3" }],
+  previousStatement: null, nextStatement: null, colour: COLORS.game,
+  tooltip: "じぶんの画面にボタンが3つ出て、おしたボタンの中のブロックが動きます。ボタン名を空にすると、そのボタンは出ません",
+};
+defs["act_ask"] = {
+  message0: "しつもん %1", args0: [val("TEXT")],
+  message1: "はい のとき %1", args1: [{ type: "input_statement", name: "YES" }],
+  message2: "いいえ のとき %1", args2: [{ type: "input_statement", name: "NO" }],
+  previousStatement: null, nextStatement: null, colour: COLORS.game,
+  tooltip: "じぶんの画面に「はい」「いいえ」のボタンが出ます",
+};
+actionBlock("act_place_at", "場所 %1 から よこ %3 うえ %4 おく %5 に %2 を置く", [fplace("ミニゲーム"), dd("ID", blockMenu), num("X"), num("Y"), num("Z")], COLORS.world, "位置にランダムな数も入れられます");
+
 actionBlock("act_warp_face", "場所 %1 へワープして 場所 %2 の方を向く", [fplace("ホーム"), { type: "field_input", name: "PLACE2", text: "マウンド" }], COLORS.game);
 actionBlock("act_kick", "モブをけとばす  強さ %1", [num("N")], COLORS.world, "「モブをたたいたとき」の中で使うと、見ている向きにとんでいきます");
 actionBlock("act_remove_mobs", "%1 をぜんぶ消す", [dd("ID", mobMenu)], COLORS.world);
@@ -320,6 +350,29 @@ function registerGenerators() {
   g.forBlock["act_remove_this"] = () => `kobo.removeThis();\n`;
   g.forBlock["val_distance"] = (b) => [`kobo.distance(${place(b)})`, Order.FUNCTION_CALL];
   g.forBlock["val_has_owner"] = () => ["(ctx.player !== undefined)", Order.ATOMIC];
+  // 第5弾
+  g.forBlock["act_board"] = (b) => `kobo.buildBoard(${Number(b.getFieldValue("SIDE"))});\n`;
+  g.forBlock["act_move"] = (b) => `kobo.move(${v(b, "N", "1")});\n`;
+  g.forBlock["act_go_square"] = (b) => `kobo.goSquare(${v(b, "N", "0")});\n`;
+  g.forBlock["ev_land"] = (b) => `kobo.onLand(${q(b.getFieldValue("COLOR"))}, () => {\n${body(b)}});\n\n`;
+  g.forBlock["act_move_star"] = () => `kobo.moveStar();\n`;
+  g.forBlock["act_start_turns"] = () => `kobo.startTurns();\n`;
+  g.forBlock["act_next_turn"] = () => `kobo.nextTurn();\n`;
+  g.forBlock["ev_turn"] = (b) => `kobo.on("turn", () => {\n${body(b)}});\n\n`;
+  g.forBlock["ev_round_end"] = (b) => `kobo.on("roundEnd", () => {\n${body(b)}});\n\n`;
+  g.forBlock["val_round"] = () => ["kobo.round()", Order.FUNCTION_CALL];
+  g.forBlock["act_menu"] = (b) => {
+    const items = [1, 2, 3]
+      .map((k) => [String(b.getFieldValue("B" + k)).trim(), g.statementToCode(b, "DO" + k)] as const)
+      .filter(([label]) => label);
+    const labels = items.map(([l]) => q(l)).join(", ");
+    const fns = items.map(([, code]) => `() => {\n${g.prefixLines(code, g.INDENT)}${g.INDENT}}`).join(", ");
+    return `kobo.menu(${v(b, "TITLE", "''")}, [${labels}], [${fns}]);\n`;
+  };
+  g.forBlock["act_ask"] = (b) =>
+    `kobo.ask(${v(b, "TEXT", "''")}, () => {\n${g.statementToCode(b, "YES")}}, () => {\n${g.statementToCode(b, "NO")}});\n`;
+  g.forBlock["act_place_at"] = (b) =>
+    `kobo.placeAt(${place(b)}, ${id(b)}, ${v(b, "X", "0")}, ${v(b, "Y", "0")}, ${v(b, "Z", "0")});\n`;
   g.forBlock["act_warp_face"] = (b) => `kobo.warpFace(${place(b)}, ${q(String(b.getFieldValue("PLACE2")))});\n`;
   g.forBlock["act_kick"] = (b) => `kobo.kick(${v(b, "N", "1")});\n`;
   g.forBlock["act_remove_mobs"] = (b) => `kobo.removeMobs(${id(b)});\n`;
@@ -368,6 +421,7 @@ export const toolbox = {
         b("act_remove_mobs"),
         b("act_remove_this"),
         b("act_place"),
+        b("act_place_at", { X: n(0), Y: n(0), Z: n(0) }),
         b("act_place_random"),
         b("act_fill"),
         b("act_paint"),
@@ -445,6 +499,20 @@ export const toolbox = {
         b("ev_player_die"),
         b("ev_shot_player"),
         b("ev_shot_block"),
+        { kind: "label", text: "すごろく・じゅんばん" },
+        b("act_board"),
+        b("act_move", { N: n(3) }),
+        b("act_go_square", { N: n(0) }),
+        b("ev_land"),
+        b("act_move_star"),
+        b("act_start_turns"),
+        b("act_next_turn"),
+        b("ev_turn"),
+        b("ev_round_end"),
+        b("val_round"),
+        { kind: "label", text: "ボタンメニュー" },
+        b("act_menu", { TITLE: t("どうする？") }),
+        b("act_ask", { TEXT: t("スターを買う？") }),
         { kind: "label", text: "ぬりバトル" },
         b("act_paint_team"),
         b("val_count_blocks"),
